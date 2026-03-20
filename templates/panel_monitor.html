@@ -1,0 +1,1249 @@
+{% extends "base.html" %}
+
+{% block content %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+
+<section class="hero-panel glass-card panel-monitor-hero">
+    <div class="hero-content">
+        <div class="panel-hero-kicker">Panel Live Diagnostics</div>
+        <h2>Live Panel Monitor</h2>
+        <p>Connect to a Linux panel over SSH, track firmware memory and load in real time, and leave room to add new processes later.</p>
+        <div class="hero-badges">
+            <span class="hero-badge">Multi-Panel</span>
+            <span class="hero-badge">Process-Based Tracking</span>
+            <span class="hero-badge">Live Plotly Charts</span>
+        </div>
+    </div>
+    <div class="monitor-hero-actions">
+        <a href="{{ url_for('index') }}" class="analytics-button">Back to Home</a>
+    </div>
+</section>
+
+{% if message_text %}
+    <div class="monitor-message monitor-message-{{ message_level or 'info' }}">{{ message_text }}</div>
+{% endif %}
+
+{# ── Multi-panel tab bar ── #}
+{% if all_sessions and all_sessions|length > 0 %}
+<section class="panel-tabs-bar glass-card">
+    <div class="panel-tabs-inner">
+        {% for tok, info in all_sessions.items() %}
+        <form method="post" action="{{ url_for('switch_panel_monitor') }}" class="panel-tab-form">
+            <input type="hidden" name="token" value="{{ tok }}">
+            <button type="submit" class="panel-tab-btn {% if tok == active_token %}panel-tab-active{% endif %}">
+                <span class="panel-tab-dot {% if tok == active_token %}dot-active{% endif %}"></span>
+                {{ info.host }}
+            </button>
+        </form>
+        {% endfor %}
+    </div>
+    <span class="panel-tabs-hint">{{ all_sessions|length }} panel(s) connected</span>
+</section>
+{% endif %}
+
+<section class="data-loader-form glass-card panel-monitor-layout">
+    <div class="form-header">
+        <h3>Panel Connection</h3>
+        <p class="form-subtext">Enter credentials to start monitoring a panel. You can monitor multiple panels simultaneously.</p>
+    </div>
+
+    <form method="post" action="{{ url_for('start_panel_monitor') }}" class="panel-monitor-form" id="monitor-form">
+        <div class="panel-monitor-grid">
+            <div class="google-field-group">
+                <label for="host">Panel IP or Hostname</label>
+                <input id="host" type="text" name="host" value="{{ form_state.host }}" placeholder="192.168.0.200" required>
+            </div>
+            <div class="google-field-group">
+                <label for="username">Username</label>
+                <input id="username" type="text" name="username" value="{{ form_state.username }}" placeholder="root" required>
+            </div>
+            <div class="google-field-group">
+                <label for="password">Password</label>
+                <input id="password" type="password" name="password" placeholder="Enter panel password" required>
+            </div>
+            <div class="google-field-group">
+                <label for="poll_interval_sec">Poll Interval (seconds)</label>
+                <input id="poll_interval_sec" type="number" name="poll_interval_sec" min="1" value="{{ form_state.poll_interval_sec }}" required>
+            </div>
+        </div>
+
+        <div class="google-field-group save-cred-group">
+            <label class="save-cred-label">
+                <input type="checkbox" id="save-credentials" class="save-cred-checkbox">
+                <span>Remember credentials on this PC</span>
+            </label>
+            <small class="field-hint">Saves host, username and password to browser storage for convenience. Not recommended on shared computers.</small>
+        </div>
+
+        {# ── Collapsible process targets ── #}
+        <details class="process-targets-collapsible" id="targets-details">
+            <summary class="process-targets-toggle">
+                Process Targets
+                <span class="toggle-hint">(click to expand / collapse)</span>
+            </summary>
+
+            <div class="google-field-group" style="margin-top:12px">
+                <input id="process_targets" type="hidden" name="process_targets" value="{{ form_state.process_targets }}">
+                <input type="text" id="process-filter" class="process-filter-input" placeholder="Search processes…">
+                <div id="available-processes" class="panel-process-picker">
+                    <div class="panel-process-picker-empty">Start monitoring to discover processes on the panel, then select the ones you want to track.</div>
+                </div>
+                <small class="field-hint">Select one or more discovered processes. Selections are preserved until you click Apply.</small>
+            </div>
+        </details>
+
+        <div class="panel-monitor-actions">
+            <button type="submit" class="primary-button load-data-btn">Start Monitoring</button>
+        </div>
+    </form>
+
+    {% if active_token %}
+        <div class="panel-monitor-session-actions">
+            <form method="post" action="{{ url_for('update_panel_monitor_targets') }}" class="panel-monitor-targets-form">
+                <input id="selected_process_targets" type="hidden" name="process_targets" value="{{ form_state.process_targets }}">
+                <button type="submit" class="ghost-button">Apply Selected Processes</button>
+            </form>
+            <div class="panel-monitor-export-actions">
+                <a href="{{ url_for('export_panel_monitor_session', token=active_token, format='html') }}" class="ghost-button panel-link-button">Export HTML Report</a>
+                <a href="{{ url_for('export_panel_monitor_session', token=active_token, format='csv') }}" class="ghost-button panel-link-button">Export CSV</a>
+                <a href="{{ url_for('export_panel_monitor_session', token=active_token, format='json') }}" class="ghost-button panel-link-button">Export JSON</a>
+                <a href="{{ url_for('open_panel_monitor_export_folder', token=active_token) }}" class="ghost-button panel-link-button">Open Export Folder</a>
+            </div>
+            <form method="post" action="{{ url_for('stop_panel_monitor') }}" class="panel-monitor-stop-form" id="stop-panel-form">
+                <input type="hidden" name="token" value="{{ active_token }}">
+                <button type="button" class="ghost-button" id="stop-panel-btn">Stop Current Panel</button>
+            </form>
+
+            {# ── Save-As modal ── #}
+            <div id="save-as-modal" class="save-as-overlay" style="display:none;">
+                <div class="save-as-dialog glass-card">
+                    <h3>Save Session Data</h3>
+                    <p class="form-subtext">Choose which formats to download before stopping the panel. The browser will prompt you to choose a save location for each file.</p>
+                    <div class="save-as-checkboxes">
+                        <label><input type="checkbox" id="save-html" checked> HTML Report</label>
+                        <label><input type="checkbox" id="save-csv" checked> CSV Data</label>
+                        <label><input type="checkbox" id="save-json" checked> JSON Payload</label>
+                    </div>
+                    <div class="save-as-actions">
+                        <button type="button" class="ghost-button" id="save-as-download-btn">Download &amp; Stop</button>
+                        <button type="button" class="ghost-button" id="save-as-skip-btn">Stop Without Saving</button>
+                        <button type="button" class="ghost-button" id="save-as-cancel-btn">Cancel</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</section>
+
+<section class="panel-status-shell glass-card">
+    <div class="panel-status-header">
+        <div>
+            <h3>Session Telemetry</h3>
+            <p class="chart-description">Connection state, sampling cadence, and active target details update continuously while the monitor runs.</p>
+        </div>
+    </div>
+<section class="metrics-grid panel-monitor-status-grid">
+    <div class="metric-card">
+        <div class="metric-label">Session State</div>
+        <div class="metric-value metric-value-small" id="session-state">{{ monitor_status.state or 'idle' }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Connection</div>
+        <div class="metric-value metric-value-small" id="session-connection">
+            <span class="conn-dot" id="conn-dot"></span>
+            {{ 'connected' if monitor_status.connected else 'disconnected' }}
+        </div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Host</div>
+        <div class="metric-value metric-value-small" id="session-host">{{ monitor_status.host or form_state.host or '-' }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Samples</div>
+        <div class="metric-value metric-value-small" id="session-samples">{{ monitor_status.sample_count or 0 }}</div>
+        <div class="panel-status-sparkline" id="session-samples-sparkline" aria-hidden="true"></div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Last Sample</div>
+        <div class="metric-value metric-value-small" id="session-last-sample">{{ monitor_status.last_sample_at or '-' }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Sample Time</div>
+        <div class="metric-value metric-value-small" id="session-sample-duration">{{ monitor_status.last_sample_duration_sec if monitor_status.last_sample_duration_sec is not none else '-' }}</div>
+        <div class="panel-status-sparkline" id="session-sample-duration-sparkline" aria-hidden="true"></div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Effective Interval</div>
+        <div class="metric-value metric-value-small" id="session-effective-interval">{{ monitor_status.effective_interval_sec if monitor_status.effective_interval_sec is not none else '-' }}</div>
+        <div class="panel-status-sparkline" id="session-effective-interval-sparkline" aria-hidden="true"></div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Next Sample</div>
+        <div class="metric-value metric-value-small" id="session-next-sample">{{ monitor_status.next_scheduled_at or '-' }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Duration</div>
+        <div class="metric-value metric-value-small" id="session-duration">-</div>
+    </div>
+</section>
+</section>
+
+<div id="monitor-error" class="error alert-error panel-monitor-hidden"></div>
+
+<section class="panel-workspace-nav glass-card">
+    <div class="panel-workspace-tabs" id="panel-workspace-tabs">
+        <button type="button" class="panel-workspace-tab is-active" data-panel-tab="system">System</button>
+        <button type="button" class="panel-workspace-tab" data-panel-tab="processes">Processes</button>
+        <button type="button" class="panel-workspace-tab" data-panel-tab="leak">Leak Watch</button>
+        <button type="button" class="panel-workspace-tab" data-panel-tab="tables">Tables</button>
+    </div>
+    <div class="panel-workspace-tools">
+        <div class="panel-workspace-hint">Use tabs to focus on one analysis area instead of scrolling through every chart.</div>
+        <button type="button" class="panel-density-toggle ghost-button" id="panel-density-toggle" aria-pressed="false">Compact Mode</button>
+    </div>
+</section>
+
+<div class="panel-workspace-pane is-active" data-panel-pane="system">
+<section class="section panel-monitor-section">
+    <h2>System Telemetry</h2>
+    <div class="panel-chart-grid">
+        <div class="chart-container">
+            <h3>Memory Used %</h3>
+            <p class="chart-description">X-axis: sample time. Y-axis: percentage of panel RAM currently in use. Higher values mean less free memory remains on the panel.</p>
+            <div id="system-memory-chart"></div>
+        </div>
+        <div class="chart-container">
+            <h3>CPU %</h3>
+            <p class="chart-description">X-axis: sample time. Y-axis: total panel CPU utilization percent between samples. Near 100% means the CPU was busy almost all the time during that interval.</p>
+            <div id="system-cpu-chart"></div>
+        </div>
+        <div class="chart-container full-width">
+            <h3>Load Average</h3>
+            <p class="chart-description">X-axis: sample time. Y-axis: Linux load average. The lines show 1-minute, 5-minute, and 15-minute load. Rising load with flat CPU can indicate blocking, I/O wait, or too many runnable tasks.</p>
+            <div id="system-load-chart"></div>
+        </div>
+    </div>
+</section>
+</div>
+
+<div class="panel-workspace-pane" data-panel-pane="processes">
+<section class="section panel-monitor-section">
+    <h2>Firmware Processes</h2>
+    <div class="panel-chart-grid">
+        <div class="chart-container full-width">
+            <h3>Selected PID Memory Trend</h3>
+            <p class="chart-description">X-axis: sample time. Y-axis: process memory in KB. Each line represents one selected process and is labeled with its latest PID. The chart prefers PSS when available, otherwise RSS.</p>
+            <div id="process-memory-chart"></div>
+        </div>
+        <div class="chart-container full-width">
+            <h3>Selected PID VSZ (KB) Trend</h3>
+            <p class="chart-description">X-axis: sample time. Y-axis: virtual memory size (VmSize) in kilobytes. This shows the raw virtual address space consumed by each selected process over time.</p>
+            <div id="process-vsz-kb-chart"></div>
+        </div>
+        <div class="chart-container full-width">
+            <h3>Selected PID %VSZ Trend</h3>
+            <p class="chart-description">X-axis: sample time. Y-axis: virtual memory size (VmSize) as a percentage of total system RAM. Rising %VSZ without corresponding RSS growth may indicate virtual address space expansion or memory-mapped regions growing.</p>
+            <div id="process-vsz-chart"></div>
+        </div>
+        <div class="chart-container full-width">
+            <h3>Process CPU Trend</h3>
+            <p class="chart-description">X-axis: sample time. Y-axis: per-process CPU percent measured between samples. This helps show whether a task is actively consuming CPU or mostly idle.</p>
+            <div id="process-cpu-chart"></div>
+        </div>
+    </div>
+
+    <div class="table-wrap panel-table-wrap">
+        <table class="data-table" id="process-summary-table">
+            <thead>
+                <tr>
+                    <th>Process</th>
+                    <th>PID</th>
+                    <th>RSS (KB)</th>
+                    <th>PSS (KB)</th>
+                    <th>VSZ (KB)</th>
+                    <th>%VSZ</th>
+                    <th>CPU %</th>
+                    <th>Threads</th>
+                    <th>FDs</th>
+                    <th>Leak Trend</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td colspan="10">Start a monitor session to view process data.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="chart-description table-description">Summary table: RSS is resident memory in RAM, PSS is proportional memory when available, VSZ is virtual memory size, %VSZ is VSZ as share of total RAM, Threads is task count, FDs is open file descriptors, and Leak Trend is a simple growth classification based on recent memory slope.</p>
+</section>
+</div>
+
+<div class="panel-workspace-pane" data-panel-pane="leak">
+<section class="section panel-monitor-section">
+    <h2>Leak Watch</h2>
+    <p class="chart-description">Focused leak view for a selected process. VmData is the primary allocator-growth signal. Use this section to compare the current run against your expected leak-fix criteria.</p>
+
+    <div class="leak-watch-toolbar glass-card">
+        <div class="google-field-group leak-watch-selector-wrap">
+            <label for="leak-watch-process">Focused process</label>
+            <select id="leak-watch-process" class="theme-selector leak-watch-selector"></select>
+            <small class="field-hint">Recommended: select Eagle_Main when validating DEBUG revert and MALLOC_ARENA_MAX changes.</small>
+        </div>
+        <div class="leak-watch-actions">
+            <button type="button" class="ghost-button" id="save-baseline-btn">Save Baseline Now</button>
+            <select id="comparison-label-select" class="theme-selector comparison-label-select">
+                <option value="Previous Build">Previous Build</option>
+                <option value="DEBUG Revert">DEBUG Revert</option>
+                <option value="MALLOC_ARENA_MAX=2">MALLOC_ARENA_MAX=2</option>
+                <option value="Custom">Custom Label</option>
+            </select>
+            <input type="text" id="comparison-custom-label" class="process-filter-input comparison-custom-input" placeholder="Custom comparison label" style="display:none;">
+            <button type="button" class="ghost-button" id="save-comparison-btn">Save Current Run</button>
+            <button type="button" class="ghost-button" id="clear-comparison-btn">Clear Saved Runs</button>
+        </div>
+    </div>
+
+    <section class="metrics-grid panel-monitor-status-grid leak-watch-status-grid">
+        <div class="metric-card">
+            <div class="metric-label">Baseline VmData</div>
+            <div class="metric-value metric-value-small" id="leak-baseline-vmdata">-</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Current VmData</div>
+            <div class="metric-value metric-value-small" id="leak-current-vmdata">-</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Growth Rate</div>
+            <div class="metric-value metric-value-small" id="leak-growth-rate">-</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">MALLOC_ARENA_MAX</div>
+            <div class="metric-value metric-value-small" id="leak-malloc-arena">-</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">FD Count</div>
+            <div class="metric-value metric-value-small" id="leak-fd-count">-</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Maps Count</div>
+            <div class="metric-value metric-value-small" id="leak-maps-count">-</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Verdict</div>
+            <div class="metric-value metric-value-small" id="leak-verdict">-</div>
+        </div>
+    </section>
+
+    <div class="panel-chart-grid">
+        <div class="chart-container full-width">
+            <h3>VmData Trend</h3>
+            <p class="chart-description">Primary leak metric. A healthy fix should plateau after initial warm-up rather than keep growing linearly.</p>
+            <div id="leak-vmdata-chart"></div>
+        </div>
+        <div class="chart-container">
+            <h3>FD Count Trend</h3>
+            <p class="chart-description">Tracks file descriptor growth. Persistent linear growth can indicate descriptor leaks or reconnect churn.</p>
+            <div id="leak-fd-chart"></div>
+        </div>
+        <div class="chart-container">
+            <h3>Threads Trend</h3>
+            <p class="chart-description">Tracks thread count over time. Rising thread count can explain allocator arena growth or stalled cleanup.</p>
+            <div id="leak-thread-chart"></div>
+        </div>
+        <div class="chart-container full-width">
+            <h3>Maps Count Trend</h3>
+            <p class="chart-description">Tracks the number of memory mappings. Growth here often correlates with allocator fragmentation or mapping churn.</p>
+            <div id="leak-maps-chart"></div>
+        </div>
+    </div>
+
+    <div class="table-wrap panel-table-wrap">
+        <table class="data-table" id="leak-watch-table">
+            <thead>
+                <tr>
+                    <th>Check</th>
+                    <th>Value</th>
+                    <th>Target / Guidance</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td colspan="3">Start monitoring to populate leak-watch diagnostics.</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="chart-container full-width comparison-board-wrap">
+        <div class="comparison-board-header">
+            <div>
+                <h3>Build Comparison Board</h3>
+                <p class="chart-description">Save the current run under a label and compare VmData slope, current VmData, MALLOC_ARENA_MAX, and verdict side by side.</p>
+            </div>
+        </div>
+        <div id="comparison-board" class="comparison-board-grid">
+            <div class="panel-empty-chart comparison-empty">Save current run snapshots to compare builds side by side.</div>
+        </div>
+    </div>
+</section>
+</div>
+
+<div class="panel-workspace-pane" data-panel-pane="tables">
+<section class="section panel-monitor-section">
+    <h2>Top Memory Consumers</h2>
+    <div class="table-wrap panel-table-wrap">
+        <table class="data-table" id="top-processes-table">
+            <thead>
+                <tr>
+                    <th>PID</th>
+                    <th>Command</th>
+                    <th>RSS (KB)</th>
+                    <th>VSZ (KB)</th>
+                    <th>CPU %</th>
+                    <th>MEM %</th>
+                    <th>Args</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td colspan="7">Top process data will appear after the first successful sample.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="chart-description table-description">Top Memory Consumers shows the heaviest processes on the panel by RSS. MEM % is each process RSS as a percentage of total panel RAM. Args helps identify the exact binary or script instance.</p>
+</section>
+</div>
+
+<script>
+(function () {
+    const activeToken = {{ active_token|tojson }};
+    const pollIntervalMs = Math.max(2000, parseInt({{ form_state.poll_interval_sec|tojson }}, 10) * 1000 || 5000);
+    const initialProcessTargets = {{ form_state.process_targets|tojson }};
+    const errorBox = document.getElementById('monitor-error');
+    const processTargetsInput = document.getElementById('process_targets');
+    const selectedProcessTargetsInput = document.getElementById('selected_process_targets');
+    const availableProcessesContainer = document.getElementById('available-processes');
+    const processFilterInput = document.getElementById('process-filter');
+    const leakWatchProcessSelect = document.getElementById('leak-watch-process');
+    const workspaceTabButtons = Array.prototype.slice.call(document.querySelectorAll('[data-panel-tab]'));
+    const workspacePanes = Array.prototype.slice.call(document.querySelectorAll('[data-panel-pane]'));
+    const saveBaselineBtn = document.getElementById('save-baseline-btn');
+    const saveComparisonBtn = document.getElementById('save-comparison-btn');
+    const clearComparisonBtn = document.getElementById('clear-comparison-btn');
+    const comparisonLabelSelect = document.getElementById('comparison-label-select');
+    const comparisonCustomInput = document.getElementById('comparison-custom-label');
+    const connDot = document.getElementById('conn-dot');
+    const durationEl = document.getElementById('session-duration');
+    const CRED_KEY = 'panelMonitorCredentials';
+    const DEFAULT_SELECT_PATTERNS = ['Eagle_Main', 'Eagle_Isom'];
+    const LEAK_WATCH_KEY = 'panelMonitorLeakWatchProcess';
+    const LEAK_BASELINE_KEY = 'panelMonitorLeakBaselines';
+    const LEAK_COMPARISON_KEY = 'panelMonitorLeakComparisons';
+    const WORKSPACE_TAB_KEY = 'panelMonitorWorkspaceTab';
+    const COMPACT_MODE_KEY = 'panelMonitorCompactMode';
+    const compactModeToggle = document.getElementById('panel-density-toggle');
+
+    /* ── Local selection state (persists across poll refreshes) ── */
+    let localSelectedPatterns = null;
+    let lastSelectableTargets = [];
+    let sessionStartedAt = null;
+    let latestLeakRenderContext = null;
+
+    function getStorageJson (key, fallback) {
+        try {
+            var value = localStorage.getItem(key);
+            return value ? JSON.parse(value) : fallback;
+        } catch (e) {
+            return fallback;
+        }
+    }
+
+    function setStorageJson (key, value) {
+        try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* ignored */ }
+    }
+
+    function workspaceKeyFor (host, processName) {
+        return String(host || 'panel') + '::' + String(processName || 'process');
+    }
+
+    function activateWorkspaceTab (tabName) {
+        workspaceTabButtons.forEach(function (btn) {
+            btn.classList.toggle('is-active', btn.getAttribute('data-panel-tab') === tabName);
+        });
+        workspacePanes.forEach(function (pane) {
+            pane.classList.toggle('is-active', pane.getAttribute('data-panel-pane') === tabName);
+        });
+        try { localStorage.setItem(WORKSPACE_TAB_KEY, tabName); } catch (e) { /* ignored */ }
+    }
+
+    function applyCompactMode (enabled) {
+        document.body.classList.toggle('panel-compact-mode', !!enabled);
+        if (compactModeToggle) {
+            compactModeToggle.textContent = enabled ? 'Comfort Mode' : 'Compact Mode';
+            compactModeToggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+            compactModeToggle.classList.toggle('is-active', !!enabled);
+        }
+        try { localStorage.setItem(COMPACT_MODE_KEY, enabled ? '1' : '0'); } catch (e) { /* ignored */ }
+    }
+
+    workspaceTabButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            activateWorkspaceTab(btn.getAttribute('data-panel-tab'));
+        });
+    });
+
+    activateWorkspaceTab((function () {
+        try { return localStorage.getItem(WORKSPACE_TAB_KEY) || 'system'; } catch (e) { return 'system'; }
+    })());
+
+    applyCompactMode((function () {
+        try { return localStorage.getItem(COMPACT_MODE_KEY) === '1'; } catch (e) { return false; }
+    })());
+
+    if (compactModeToggle) {
+        compactModeToggle.addEventListener('click', function () {
+            applyCompactMode(!document.body.classList.contains('panel-compact-mode'));
+            if (monitorTimer) {
+                clearTimeout(monitorTimer);
+                monitorTimer = null;
+            }
+            if (activeToken) {
+                refreshMonitor();
+            }
+        });
+    }
+
+    /* ── Credential save / restore ── */
+    function loadSavedCredentials () {
+        try {
+            const saved = localStorage.getItem(CRED_KEY);
+            if (!saved) return;
+            const creds = JSON.parse(atob(saved));
+            const h = document.getElementById('host');
+            const u = document.getElementById('username');
+            const p = document.getElementById('password');
+            const cb = document.getElementById('save-credentials');
+            if (creds.host && h && !h.value) h.value = creds.host;
+            if (creds.username && u) { if (!u.value || u.value === 'root') u.value = creds.username; }
+            if (creds.password && p && !p.value) p.value = creds.password;
+            if (cb) cb.checked = true;
+        } catch (e) { /* ignored */ }
+    }
+    function setupCredentialSaving () {
+        const form = document.getElementById('monitor-form');
+        if (!form) return;
+        form.addEventListener('submit', function () {
+            const cb = document.getElementById('save-credentials');
+            if (cb && cb.checked) {
+                const creds = {
+                    host: (document.getElementById('host') || {}).value || '',
+                    username: (document.getElementById('username') || {}).value || '',
+                    password: (document.getElementById('password') || {}).value || '',
+                };
+                try { localStorage.setItem(CRED_KEY, btoa(JSON.stringify(creds))); } catch (e) {}
+            } else {
+                localStorage.removeItem(CRED_KEY);
+            }
+        });
+    }
+    loadSavedCredentials();
+    setupCredentialSaving();
+
+    /* ── Helpers ── */
+    function parseSelectedTargets (rawTargets) {
+        return (rawTargets || '').split('\n').map(function (line) { return line.trim(); }).filter(Boolean).map(function (line) {
+            var parts = line.split('|');
+            return { name: parts[0] || '', pattern: parts.slice(1).join('|') || parts[0] || '' };
+        });
+    }
+
+    function slugifyLabel (value) {
+        return String(value || '').replace(/.*\//, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'process';
+    }
+
+    function buildSelectableTargets (processes) {
+        var nameCounts = new Map();
+        return processes.map(function (processRow) {
+            var patternSource = processRow.args || processRow.command || ('pid:' + processRow.pid);
+            var baseName = slugifyLabel(patternSource);
+            var dup = nameCounts.get(baseName) || 0;
+            nameCounts.set(baseName, dup + 1);
+            var displayName = dup === 0 ? baseName : baseName + '_' + (dup + 1);
+            return {
+                name: displayName,
+                pattern: patternSource,
+                pid: processRow.pid,
+                command: processRow.command,
+                args: processRow.args,
+                rss_kb: processRow.rss_kb,
+            };
+        });
+    }
+
+    function patternContains (serverPat, processPat) {
+        if (serverPat === processPat) return true;
+        var a = serverPat.toLowerCase(), b = processPat.toLowerCase();
+        return b.indexOf(a) !== -1 || a.indexOf(b) !== -1;
+    }
+
+    function syncProcessTargetsInputs (selectedTargets) {
+        var serialized = selectedTargets.map(function (t) { return t.name + '|' + t.pattern; }).join('\n');
+        if (processTargetsInput) processTargetsInput.value = serialized;
+        if (selectedProcessTargetsInput) selectedProcessTargetsInput.value = serialized;
+    }
+
+    /* ── Process picker (selection persists across renders) ── */
+    function renderProcessPicker (processes, serverTargets) {
+        if (!availableProcessesContainer) return;
+        if (!processes.length) {
+            availableProcessesContainer.innerHTML = '<div class="panel-process-picker-empty">No processes discovered yet. Wait for the next sample or restart the session.</div>';
+            return;
+        }
+
+        var selectableTargets = buildSelectableTargets(processes);
+        lastSelectableTargets = selectableTargets;
+
+        /* First render: seed localSelectedPatterns from server targets + defaults */
+        if (localSelectedPatterns === null) {
+            localSelectedPatterns = new Set();
+            var matchPatterns = (serverTargets || []).map(function (t) { return t.pattern; });
+            DEFAULT_SELECT_PATTERNS.forEach(function (dp) { if (matchPatterns.indexOf(dp) === -1) matchPatterns.push(dp); });
+            selectableTargets.forEach(function (st) {
+                for (var i = 0; i < matchPatterns.length; i++) {
+                    if (patternContains(matchPatterns[i], st.pattern)) {
+                        localSelectedPatterns.add(st.pattern);
+                        break;
+                    }
+                }
+            });
+        }
+
+        syncProcessTargetsInputs(selectableTargets.filter(function (t) { return localSelectedPatterns.has(t.pattern); }));
+
+        var filterText = (processFilterInput ? processFilterInput.value : '').toLowerCase();
+
+        availableProcessesContainer.innerHTML = selectableTargets.map(function (target) {
+            var visible = !filterText || target.name.toLowerCase().indexOf(filterText) !== -1
+                || (target.command || '').toLowerCase().indexOf(filterText) !== -1
+                || (target.args || '').toLowerCase().indexOf(filterText) !== -1
+                || String(target.pid).indexOf(filterText) !== -1;
+            var checked = localSelectedPatterns.has(target.pattern) ? 'checked' : '';
+            var summary = ['PID ' + (target.pid != null ? target.pid : '-'), target.command || '-', target.rss_kb != null ? target.rss_kb + ' KB RSS' : null].filter(Boolean).join(' | ');
+            var args = target.args || target.command || '-';
+            return '<label class="panel-process-option" style="' + (visible ? '' : 'display:none') + '">'
+                + '<input type="checkbox" data-target-name="' + target.name + '" data-target-pattern="' + target.pattern.replace(/"/g, '&quot;') + '" ' + checked + '>'
+                + '<span class="panel-process-option-body">'
+                + '<span class="panel-process-option-title">' + target.name + '</span>'
+                + '<span class="panel-process-option-meta">' + summary + '</span>'
+                + '<span class="panel-process-option-args">' + args + '</span>'
+                + '</span></label>';
+        }).join('');
+
+        availableProcessesContainer.querySelectorAll('input[type="checkbox"]').forEach(function (cb) {
+            cb.addEventListener('change', function () {
+                var pat = cb.getAttribute('data-target-pattern');
+                if (cb.checked) { localSelectedPatterns.add(pat); }
+                else { localSelectedPatterns.delete(pat); }
+                syncProcessTargetsInputs(lastSelectableTargets.filter(function (t) { return localSelectedPatterns.has(t.pattern); }));
+            });
+        });
+    }
+
+    /* ── Search filter for process picker ── */
+    if (processFilterInput) {
+        processFilterInput.addEventListener('input', function () {
+            var q = processFilterInput.value.toLowerCase();
+            availableProcessesContainer.querySelectorAll('.panel-process-option').forEach(function (el) {
+                var text = (el.textContent || '').toLowerCase();
+                el.style.display = (!q || text.indexOf(q) !== -1) ? '' : 'none';
+            });
+        });
+    }
+
+    /* ── Error / status helpers ── */
+    function showMonitorError (message) {
+        if (!errorBox) return;
+        if (!message) { errorBox.classList.add('panel-monitor-hidden'); errorBox.textContent = ''; return; }
+        errorBox.textContent = message;
+        errorBox.classList.remove('panel-monitor-hidden');
+    }
+
+    function formatNumber (value, digits) {
+        if (value === null || value === undefined || value === '') return '-';
+        var n = Number(value);
+        if (Number.isNaN(n)) return String(value);
+        return n.toFixed(digits || 0);
+    }
+
+    function formatTimestamp (value) {
+        if (!value) return '-';
+        var d = new Date(value);
+        if (Number.isNaN(d.getTime())) return value;
+        return d.toLocaleTimeString();
+    }
+
+    function humanDuration (seconds) {
+        if (!seconds || seconds < 0) return '-';
+        var h = Math.floor(seconds / 3600);
+        var m = Math.floor((seconds % 3600) / 60);
+        var s = Math.floor(seconds % 60);
+        if (h > 0) return h + 'h ' + m + 'm ' + s + 's';
+        if (m > 0) return m + 'm ' + s + 's';
+        return s + 's';
+    }
+
+    function formatDurationSeconds (value) {
+        if (value === null || value === undefined || value === '') return '-';
+        var n = Number(value);
+        if (Number.isNaN(n)) return '-';
+        if (n < 1) return n.toFixed(2) + 's';
+        if (n < 10) return n.toFixed(1) + 's';
+        return Math.round(n) + 's';
+    }
+
+    function formatKilobytes (value) {
+        if (value === null || value === undefined || value === '') return '-';
+        var n = Number(value);
+        if (Number.isNaN(n)) return '-';
+        return Math.round(n).toLocaleString() + ' kB';
+    }
+
+    function formatMaybeText (value, fallback) {
+        if (value === null || value === undefined || value === '') return fallback || '-';
+        return String(value);
+    }
+
+    function isCompactModeActive () {
+        return document.body.classList.contains('panel-compact-mode');
+    }
+
+    function renderStatusSparkline (elementId, values, color) {
+        var el = document.getElementById(elementId);
+        if (!el) return;
+        var numericValues = (values || []).map(function (value) {
+            return value === null || value === undefined || value === '' ? null : Number(value);
+        }).filter(function (value) { return value !== null && !Number.isNaN(value); });
+
+        if (numericValues.length < 2) {
+            el.innerHTML = '';
+            el.classList.add('is-empty');
+            return;
+        }
+
+        var min = Math.min.apply(null, numericValues);
+        var max = Math.max.apply(null, numericValues);
+        var width = 120;
+        var height = 34;
+        var step = numericValues.length > 1 ? width / (numericValues.length - 1) : width;
+        var points = numericValues.map(function (value, index) {
+            var x = step * index;
+            var normalized = max === min ? 0.5 : (value - min) / (max - min);
+            var y = height - (normalized * (height - 6)) - 3;
+            return x.toFixed(2) + ',' + y.toFixed(2);
+        }).join(' ');
+
+        el.classList.remove('is-empty');
+        el.innerHTML = '<svg viewBox="0 0 ' + width + ' ' + height + '" preserveAspectRatio="none" role="presentation">'
+            + '<polyline class="panel-status-sparkline-line" points="' + points + '" style="--sparkline-color:' + color + ';"></polyline>'
+            + '</svg>';
+    }
+
+    function getComparisonLabel () {
+        if (!comparisonLabelSelect) return 'Snapshot';
+        if (comparisonLabelSelect.value === 'Custom') {
+            return (comparisonCustomInput && comparisonCustomInput.value.trim()) || 'Custom Snapshot';
+        }
+        return comparisonLabelSelect.value;
+    }
+
+    function renderComparisonBoard (host, processName) {
+        var board = document.getElementById('comparison-board');
+        if (!board) return;
+        var allComparisons = getStorageJson(LEAK_COMPARISON_KEY, {});
+        var key = workspaceKeyFor(host, processName);
+        var entries = allComparisons[key] || [];
+        if (!entries.length) {
+            board.innerHTML = '<div class="panel-empty-chart comparison-empty">Save current run snapshots to compare builds side by side.</div>';
+            return;
+        }
+
+        board.innerHTML = entries.map(function (entry) {
+            return '<article class="comparison-card">'
+                + '<div class="comparison-card-head">'
+                + '<h4>' + formatMaybeText(entry.label, 'Snapshot') + '</h4>'
+                + '<span class="comparison-card-time">' + formatTimestamp(entry.saved_at) + '</span>'
+                + '</div>'
+                + '<div class="comparison-card-body">'
+                + '<div class="comparison-item"><span>Baseline</span><strong>' + formatKilobytes(entry.baseline_kb) + '</strong></div>'
+                + '<div class="comparison-item"><span>Current</span><strong>' + formatKilobytes(entry.current_kb) + '</strong></div>'
+                + '<div class="comparison-item"><span>VmData slope</span><strong>' + (entry.slope_kb_per_minute != null ? formatNumber(entry.slope_kb_per_minute, 2) + ' kB/min' : '-') + '</strong></div>'
+                + '<div class="comparison-item"><span>MALLOC_ARENA_MAX</span><strong>' + formatMaybeText(entry.malloc_arena, 'not set') + '</strong></div>'
+                + '<div class="comparison-item"><span>FD / Maps</span><strong>' + formatMaybeText(entry.fd_count, '-') + ' / ' + formatMaybeText(entry.maps_count, '-') + '</strong></div>'
+                + '<div class="comparison-item"><span>Verdict</span><strong class="comparison-verdict comparison-verdict-' + String(entry.verdict || 'insufficient-data').replace(/[^a-z0-9-]+/gi, '-') + '">' + formatMaybeText(entry.verdict, '-') + '</strong></div>'
+                + '</div>'
+                + '</article>';
+        }).join('');
+    }
+
+    function getSelectedLeakWatchProcess (processNames) {
+        if (!processNames || !processNames.length) return '';
+        var saved = '';
+        try { saved = localStorage.getItem(LEAK_WATCH_KEY) || ''; } catch (e) { /* ignored */ }
+        if (saved && processNames.indexOf(saved) !== -1) return saved;
+        if (processNames.indexOf('Eagle_Main') !== -1) return 'Eagle_Main';
+        return processNames[0];
+    }
+
+    function renderLeakWatchSelector (processNames) {
+        if (!leakWatchProcessSelect) return '';
+        if (!processNames.length) {
+            leakWatchProcessSelect.innerHTML = '<option value="">No monitored processes yet</option>';
+            leakWatchProcessSelect.disabled = true;
+            return '';
+        }
+        leakWatchProcessSelect.disabled = false;
+        var selected = getSelectedLeakWatchProcess(processNames);
+        leakWatchProcessSelect.innerHTML = processNames.map(function (name) {
+            var selectedAttr = name === selected ? ' selected' : '';
+            return '<option value="' + name + '"' + selectedAttr + '>' + name + '</option>';
+        }).join('');
+        return selected;
+    }
+
+    function renderLeakWatch (history, analysis, latest, processNames) {
+        var selectedProcess = renderLeakWatchSelector(processNames);
+        var leakTableBody = document.querySelector('#leak-watch-table tbody');
+        if (!selectedProcess || !leakTableBody) {
+            makeLineChart('leak-vmdata-chart', [], 'KB');
+            makeLineChart('leak-fd-chart', [], 'Count');
+            makeLineChart('leak-thread-chart', [], 'Count');
+            makeLineChart('leak-maps-chart', [], 'Count');
+            leakTableBody.innerHTML = '<tr><td colspan="3">Start monitoring to populate leak-watch diagnostics.</td></tr>';
+            return;
+        }
+
+        var leakInfo = analysis && analysis.leak_watch ? (analysis.leak_watch[selectedProcess] || {}) : {};
+        var latestProcess = latest && latest.processes ? (latest.processes[selectedProcess] || {}) : {};
+        var host = latest && latest.system ? (document.getElementById('session-host') ? document.getElementById('session-host').textContent : '') : '';
+        var savedBaselines = getStorageJson(LEAK_BASELINE_KEY, {});
+        var savedBaseline = savedBaselines[workspaceKeyFor(host, selectedProcess)] || null;
+        var timestamps = history.map(function (s) { return formatTimestamp(s.timestamp); });
+        var baselineKb = savedBaseline && savedBaseline.vmdata_kb != null ? savedBaseline.vmdata_kb : leakInfo.baseline_kb;
+
+        document.getElementById('leak-baseline-vmdata').textContent = formatKilobytes(baselineKb);
+        document.getElementById('leak-current-vmdata').textContent = formatKilobytes(leakInfo.current_kb);
+        document.getElementById('leak-growth-rate').textContent = leakInfo.slope_kb_per_minute != null ? formatNumber(leakInfo.slope_kb_per_minute, 2) + ' kB/min' : '-';
+        document.getElementById('leak-malloc-arena').textContent = leakInfo.malloc_arena || 'not set';
+        document.getElementById('leak-fd-count').textContent = formatNumber(leakInfo.fd_count);
+        document.getElementById('leak-maps-count').textContent = formatNumber(leakInfo.maps_count);
+        document.getElementById('leak-verdict').textContent = leakInfo.verdict || '-';
+
+        latestLeakRenderContext = {
+            host: host,
+            processName: selectedProcess,
+            leakInfo: leakInfo,
+            latestProcess: latestProcess,
+            baselineKb: baselineKb,
+        };
+
+        makeLineChart('leak-vmdata-chart', [{
+            x: timestamps,
+            y: history.map(function (s) { var p = s.processes ? s.processes[selectedProcess] : null; return p ? Number(p.vmdata_kb) : null; }),
+            mode: 'lines+markers', name: selectedProcess + ' VmData', line: { color: '#ff7a59', width: 3 }, marker: { size: 6 },
+        }], 'KB');
+        makeLineChart('leak-fd-chart', [{
+            x: timestamps,
+            y: history.map(function (s) { var p = s.processes ? s.processes[selectedProcess] : null; return p ? Number(p.fd_count) : null; }),
+            mode: 'lines+markers', name: selectedProcess + ' FD Count', line: { color: '#5b7cfa', width: 3 }, marker: { size: 6 },
+        }], 'Count');
+        makeLineChart('leak-thread-chart', [{
+            x: timestamps,
+            y: history.map(function (s) { var p = s.processes ? s.processes[selectedProcess] : null; return p ? Number(p.thread_count) : null; }),
+            mode: 'lines+markers', name: selectedProcess + ' Threads', line: { color: '#4caf50', width: 3 }, marker: { size: 6 },
+        }], 'Count');
+        makeLineChart('leak-maps-chart', [{
+            x: timestamps,
+            y: history.map(function (s) { var p = s.processes ? s.processes[selectedProcess] : null; return p ? Number(p.maps_count) : null; }),
+            mode: 'lines+markers', name: selectedProcess + ' Maps', line: { color: '#ab47bc', width: 3 }, marker: { size: 6 },
+        }], 'Count');
+
+        var rows = [
+            ['VmData baseline', formatKilobytes(baselineKb), savedBaseline ? 'Manual baseline saved from the UI' : 'Capture immediately after deploy'],
+            ['VmData current', formatKilobytes(leakInfo.current_kb), 'Should plateau within 1-2 hours'],
+            ['VmData growth rate', leakInfo.slope_kb_per_minute != null ? formatNumber(leakInfo.slope_kb_per_minute, 2) + ' kB/min' : '-', '< 5 fixed, 10-30 partial, ~128 broken'],
+            ['MALLOC_ARENA_MAX', leakInfo.malloc_arena || 'not set', 'Expect MALLOC_ARENA_MAX=2'],
+            ['FD count', formatNumber(leakInfo.fd_count), 'Should remain broadly stable'],
+            ['Maps count', formatNumber(leakInfo.maps_count), 'Should not grow linearly'],
+            ['Threads', formatNumber(leakInfo.thread_count), 'Unexpected growth can drive allocator arenas'],
+            ['VmPeak', formatKilobytes(leakInfo.vmpeak_kb), 'Useful for high-water comparison'],
+            ['2-hour success target', leakInfo.target_met == null ? 'not enough runtime yet' : (leakInfo.target_met ? 'met' : 'not met'), 'Current VmData under ~45,000 kB after 2 hours'],
+        ];
+        leakTableBody.innerHTML = rows.map(function (row) {
+            return '<tr><td>' + row[0] + '</td><td>' + row[1] + '</td><td>' + row[2] + '</td></tr>';
+        }).join('');
+        renderComparisonBoard(host, selectedProcess);
+    }
+
+    if (comparisonLabelSelect && comparisonCustomInput) {
+        comparisonLabelSelect.addEventListener('change', function () {
+            comparisonCustomInput.style.display = comparisonLabelSelect.value === 'Custom' ? '' : 'none';
+        });
+    }
+
+    if (saveBaselineBtn) {
+        saveBaselineBtn.addEventListener('click', function () {
+            if (!latestLeakRenderContext) return;
+            var baselines = getStorageJson(LEAK_BASELINE_KEY, {});
+            baselines[workspaceKeyFor(latestLeakRenderContext.host, latestLeakRenderContext.processName)] = {
+                vmdata_kb: latestLeakRenderContext.leakInfo.current_kb,
+                saved_at: new Date().toISOString(),
+                process_name: latestLeakRenderContext.processName,
+                host: latestLeakRenderContext.host,
+            };
+            setStorageJson(LEAK_BASELINE_KEY, baselines);
+            refreshMonitor();
+        });
+    }
+
+    if (saveComparisonBtn) {
+        saveComparisonBtn.addEventListener('click', function () {
+            if (!latestLeakRenderContext) return;
+            var comparisons = getStorageJson(LEAK_COMPARISON_KEY, {});
+            var key = workspaceKeyFor(latestLeakRenderContext.host, latestLeakRenderContext.processName);
+            var list = comparisons[key] || [];
+            var label = getComparisonLabel();
+            var snapshot = {
+                label: label,
+                saved_at: new Date().toISOString(),
+                process_name: latestLeakRenderContext.processName,
+                host: latestLeakRenderContext.host,
+                baseline_kb: latestLeakRenderContext.baselineKb,
+                current_kb: latestLeakRenderContext.leakInfo.current_kb,
+                slope_kb_per_minute: latestLeakRenderContext.leakInfo.slope_kb_per_minute,
+                malloc_arena: latestLeakRenderContext.leakInfo.malloc_arena,
+                fd_count: latestLeakRenderContext.leakInfo.fd_count,
+                maps_count: latestLeakRenderContext.leakInfo.maps_count,
+                verdict: latestLeakRenderContext.leakInfo.verdict,
+            };
+            list = list.filter(function (entry) { return entry.label !== label; });
+            list.push(snapshot);
+            comparisons[key] = list.sort(function (a, b) { return String(a.label).localeCompare(String(b.label)); });
+            setStorageJson(LEAK_COMPARISON_KEY, comparisons);
+            renderComparisonBoard(latestLeakRenderContext.host, latestLeakRenderContext.processName);
+        });
+    }
+
+    if (clearComparisonBtn) {
+        clearComparisonBtn.addEventListener('click', function () {
+            if (!latestLeakRenderContext) return;
+            var comparisons = getStorageJson(LEAK_COMPARISON_KEY, {});
+            delete comparisons[workspaceKeyFor(latestLeakRenderContext.host, latestLeakRenderContext.processName)];
+            setStorageJson(LEAK_COMPARISON_KEY, comparisons);
+            renderComparisonBoard(latestLeakRenderContext.host, latestLeakRenderContext.processName);
+        });
+    }
+
+    function updateStatus (status) {
+        document.getElementById('session-state').textContent = status.state || 'idle';
+        var connEl = document.getElementById('session-connection');
+        var connected = !!status.connected;
+            var state = String(status.state || '').toLowerCase();
+            var connText = connected ? 'connected' : ((state === 'connecting' || state === 'sampling' || state === 'starting' || state === 'reconnecting') ? state : 'disconnected');
+            var connClass = connected || state === 'connecting' || state === 'sampling' || state === 'starting' || state === 'reconnecting' ? 'conn-dot-on' : 'conn-dot-off';
+            connEl.innerHTML = '<span class="conn-dot ' + connClass + '"></span> ' + connText;
+        document.getElementById('session-host').textContent = status.host || '-';
+        document.getElementById('session-samples').textContent = status.sample_count || 0;
+        document.getElementById('session-last-sample').textContent = formatTimestamp(status.last_sample_at);
+        var sampleDurationEl = document.getElementById('session-sample-duration');
+        if (sampleDurationEl) sampleDurationEl.textContent = formatDurationSeconds(status.last_sample_duration_sec);
+        var effectiveIntervalEl = document.getElementById('session-effective-interval');
+        if (effectiveIntervalEl) effectiveIntervalEl.textContent = formatDurationSeconds(status.effective_interval_sec);
+        var nextSampleEl = document.getElementById('session-next-sample');
+        if (nextSampleEl) nextSampleEl.textContent = formatTimestamp(status.next_scheduled_at);
+        showMonitorError(status.last_error || '');
+        if (status.started_at) sessionStartedAt = new Date(status.started_at);
+    }
+
+    /* ── Duration ticker ── */
+    setInterval(function () {
+        if (!sessionStartedAt || !durationEl) return;
+        var elapsed = (Date.now() - sessionStartedAt.getTime()) / 1000;
+        durationEl.textContent = humanDuration(elapsed);
+    }, 1000);
+
+    /* ── Charts ── */
+    function makeLineChart (elementId, traces, yTitle) {
+        var chartEl = document.getElementById(elementId);
+        if (!chartEl) return;
+        var compactMode = isCompactModeActive();
+        var hasData = traces.some(function (t) { return Array.isArray(t.y) && t.y.some(function (v) { return v !== null && v !== undefined; }); });
+        if (!hasData) {
+            Plotly.purge(chartEl);
+            chartEl.innerHTML = '<div class="panel-empty-chart">Waiting for telemetry samples…</div>';
+            return;
+        }
+        chartEl.innerHTML = '';
+        Plotly.newPlot(
+            chartEl,
+            traces,
+            {
+                autosize: true,
+                height: compactMode ? 236 : 280,
+                margin: compactMode ? { t: 16, r: 16, b: 34, l: 42 } : { t: 20, r: 20, b: 40, l: 50 },
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: 'rgba(0,0,0,0)',
+                xaxis: {
+                    title: compactMode ? '' : 'Time',
+                    showgrid: true,
+                    zeroline: false,
+                    tickfont: { size: compactMode ? 10 : 12 },
+                    titlefont: { size: compactMode ? 11 : 13 },
+                },
+                yaxis: {
+                    title: compactMode ? '' : yTitle,
+                    showgrid: true,
+                    zeroline: false,
+                    tickfont: { size: compactMode ? 10 : 12 },
+                    titlefont: { size: compactMode ? 11 : 13 },
+                },
+                legend: {
+                    orientation: 'h',
+                    font: { size: compactMode ? 10 : 12 },
+                    itemwidth: compactMode ? 36 : 48,
+                    y: compactMode ? -0.14 : -0.18,
+                },
+            },
+            { responsive: true, displayModeBar: 'hover', scrollZoom: false }
+        );
+    }
+
+    var COLOR_PALETTE = ['#5b7cfa', '#00b2ff', '#ff7a59', '#4caf50', '#ab47bc', '#ffa726', '#e91e63', '#009688', '#f44336', '#3f51b5'];
+
+    function renderCharts (history, processNames, latest) {
+        var timestamps = history.map(function (s) { return formatTimestamp(s.timestamp); });
+
+        /* System charts */
+        makeLineChart('system-memory-chart', [{
+            x: timestamps,
+            y: history.map(function (s) { return s.system ? Number(s.system.memory_used_pct) : null; }),
+            mode: 'lines+markers', name: 'Memory Used %', line: { color: '#ff7a59', width: 3 }, marker: { size: 7 },
+        }], 'Percent');
+
+        makeLineChart('system-cpu-chart', [{
+            x: timestamps,
+            y: history.map(function (s) { return s.system ? Number(s.system.cpu_percent) : null; }),
+            mode: 'lines+markers', name: 'CPU %', line: { color: '#00b2ff', width: 3 }, marker: { size: 7 },
+        }], 'Percent');
+
+        makeLineChart('system-load-chart', [
+            { x: timestamps, y: history.map(function (s) { return s.system ? Number(s.system.load_1) : null; }), mode: 'lines+markers', name: 'Load 1', line: { color: '#5b7cfa', width: 3 }, marker: { size: 6 } },
+            { x: timestamps, y: history.map(function (s) { return s.system ? Number(s.system.load_5) : null; }), mode: 'lines+markers', name: 'Load 5', line: { color: '#4caf50', width: 3 }, marker: { size: 6 } },
+            { x: timestamps, y: history.map(function (s) { return s.system ? Number(s.system.load_15) : null; }), mode: 'lines+markers', name: 'Load 15', line: { color: '#ffc107', width: 3 }, marker: { size: 6 } },
+        ], 'Load Avg');
+
+        /* Per-process charts */
+        var memTraces = [], cpuTraces = [], vszTraces = [], vszKbTraces = [];
+        processNames.forEach(function (pn, idx) {
+            var color = COLOR_PALETTE[idx % COLOR_PALETTE.length];
+            var lpd = latest && latest.processes ? latest.processes[pn] : null;
+            var pidLabel = lpd && lpd.pid ? ' (PID ' + lpd.pid + ')' : '';
+            memTraces.push({
+                x: timestamps,
+                y: history.map(function (s) { var p = s.processes ? s.processes[pn] : null; return p ? Number(p.pss_kb || p.rss_kb) : null; }),
+                mode: 'lines+markers', name: pn + pidLabel, line: { color: color, width: 3 }, marker: { size: 6 },
+            });
+            cpuTraces.push({
+                x: timestamps,
+                y: history.map(function (s) { var p = s.processes ? s.processes[pn] : null; return p ? Number(p.cpu_percent) : null; }),
+                mode: 'lines+markers', name: pn + pidLabel, line: { color: color, width: 3 }, marker: { size: 6 },
+            });
+            vszKbTraces.push({
+                x: timestamps,
+                y: history.map(function (s) { var p = s.processes ? s.processes[pn] : null; return p && p.vms_kb != null ? Number(p.vms_kb) : null; }),
+                mode: 'lines+markers', name: pn + pidLabel, line: { color: color, width: 3 }, marker: { size: 6 },
+            });
+            vszTraces.push({
+                x: timestamps,
+                y: history.map(function (s) {
+                    var p = s.processes ? s.processes[pn] : null;
+                    if (!p || p.vms_kb == null) return null;
+                    var total = s.system ? s.system.memory_total_kb : null;
+                    if (!total) return null;
+                    return Number(((p.vms_kb / total) * 100).toFixed(2));
+                }),
+                mode: 'lines+markers', name: pn + pidLabel, line: { color: color, width: 3 }, marker: { size: 6 },
+            });
+        });
+
+        makeLineChart('process-memory-chart', memTraces, 'KB');
+        makeLineChart('process-vsz-kb-chart', vszKbTraces, 'KB');
+        makeLineChart('process-vsz-chart', vszTraces, '%VSZ');
+        makeLineChart('process-cpu-chart', cpuTraces, 'Percent');
+    }
+
+    function renderProcessSummary (latest, analysis, processNames) {
+        var tableBody = document.querySelector('#process-summary-table tbody');
+        if (!tableBody) return;
+        if (!latest || !latest.processes) { tableBody.innerHTML = '<tr><td colspan="10">No process data yet.</td></tr>'; return; }
+
+        var totalKb = latest.system ? latest.system.memory_total_kb : null;
+        var rows = processNames.map(function (pn) {
+            var pd = latest.processes[pn] || {};
+            var pa = analysis.processes ? (analysis.processes[pn] || {}) : {};
+            var vszPct = (pd.vms_kb != null && totalKb) ? ((pd.vms_kb / totalKb) * 100).toFixed(2) : '-';
+            return '<tr>'
+                + '<td>' + pn + '</td>'
+                + '<td>' + formatNumber(pd.pid) + '</td>'
+                + '<td>' + formatNumber(pd.rss_kb) + '</td>'
+                + '<td>' + formatNumber(pd.pss_kb) + '</td>'
+                + '<td>' + formatNumber(pd.vms_kb) + '</td>'
+                + '<td>' + vszPct + '</td>'
+                + '<td>' + formatNumber(pd.cpu_percent, 2) + '</td>'
+                + '<td>' + formatNumber(pd.thread_count) + '</td>'
+                + '<td>' + formatNumber(pd.fd_count) + '</td>'
+                + '<td><span class="leak-risk leak-risk-' + (pa.risk || 'insufficient-data') + '">' + (pa.risk || 'insufficient-data') + '</span></td>'
+                + '</tr>';
+        });
+        tableBody.innerHTML = rows.join('');
+    }
+
+    function renderTopProcesses (latest) {
+        var tableBody = document.querySelector('#top-processes-table tbody');
+        if (!tableBody) return;
+        var top = latest && latest.top_processes ? latest.top_processes : [];
+        if (!top.length) { tableBody.innerHTML = '<tr><td colspan="7">No top process data yet.</td></tr>'; return; }
+        tableBody.innerHTML = top.map(function (pr) {
+            return '<tr>'
+                + '<td>' + formatNumber(pr.pid) + '</td>'
+                + '<td>' + (pr.command || '-') + '</td>'
+                + '<td>' + formatNumber(pr.rss_kb) + '</td>'
+                + '<td>' + formatNumber(pr.vsz_kb) + '</td>'
+                + '<td>' + formatNumber(pr.cpu_percent, 2) + '</td>'
+                + '<td>' + formatNumber(pr.mem_percent, 2) + '</td>'
+                + '<td>' + (pr.args || '-') + '</td>'
+                + '</tr>';
+        }).join('');
+    }
+
+    function renderStatusSparklines (history) {
+        renderStatusSparkline('session-samples-sparkline', history.map(function (_sample, index) { return index + 1; }), '#ffffff');
+        renderStatusSparkline('session-sample-duration-sparkline', [], '#ffffff');
+        renderStatusSparkline('session-effective-interval-sparkline', history.map(function (sample, index, samples) {
+            if (!sample || !sample.timestamp || index === 0 || !samples[index - 1] || !samples[index - 1].timestamp) return null;
+            var current = new Date(sample.timestamp).getTime();
+            var previous = new Date(samples[index - 1].timestamp).getTime();
+            if (Number.isNaN(current) || Number.isNaN(previous)) return null;
+            return (current - previous) / 1000;
+        }), '#ffffff');
+    }
+
+    /* ── Poll loop ── */
+    var monitorTimer = null;
+    async function refreshMonitor () {
+        if (!activeToken) return;
+        try {
+            var response = await fetch('{{ url_for("panel_monitor_history") }}?token=' + encodeURIComponent(activeToken) + '&limit=10000', { cache: 'no-store' });
+            if (!response.ok) { var err = await response.json(); throw new Error(err.error || 'Failed to load monitor data.'); }
+            var payload = await response.json();
+            var status = payload.status || {};
+            var history = payload.history || [];
+            var analysis = payload.analysis || {};
+            var latest = payload.latest || null;
+            var processNames = (status.process_targets || []).map(function (item) { return item.name; }).filter(Boolean);
+            var serverTargets = status.process_targets || parseSelectedTargets(initialProcessTargets);
+            var availableProcesses = latest && Array.isArray(latest.available_processes) ? latest.available_processes : [];
+
+            updateStatus(status);
+            renderProcessPicker(availableProcesses, serverTargets);
+            renderCharts(history, processNames, latest);
+            renderProcessSummary(latest, analysis, processNames);
+            renderLeakWatch(history, analysis, latest, processNames);
+            renderTopProcesses(latest);
+            renderStatusSparklines(history);
+
+            // Determine next poll dynamically
+            var nextWait = pollIntervalMs;
+            if (status.state === 'connecting' || status.state === 'starting') {
+                nextWait = 2500; // poll more frequently while waiting for first data
+            }
+            // Cap UI update wait to 15s to keep UI feeling alive even if backend poll is hours long
+            if (nextWait > 15000) nextWait = 15000;
+            
+            monitorTimer = setTimeout(refreshMonitor, nextWait);
+        } catch (error) {
+            showMonitorError(error.message || 'Failed to refresh the live monitor.');
+            var nextWait = pollIntervalMs > 15000 ? 15000 : pollIntervalMs;
+            monitorTimer = setTimeout(refreshMonitor, nextWait);
+        }
+    }
+
+    syncProcessTargetsInputs(parseSelectedTargets(initialProcessTargets));
+
+    if (activeToken) {
+        refreshMonitor();
+        // window.setInterval replaced by setTimeout chain in refreshMonitor
+    }
+
+    if (leakWatchProcessSelect) {
+        leakWatchProcessSelect.addEventListener('change', function () {
+            try { localStorage.setItem(LEAK_WATCH_KEY, leakWatchProcessSelect.value || ''); } catch (e) { /* ignored */ }
+            refreshMonitor();
+        });
+    }
+
+    /* ── Save-As modal logic ── */
+    var stopBtn = document.getElementById('stop-panel-btn');
+    var saveModal = document.getElementById('save-as-modal');
+    var stopForm = document.getElementById('stop-panel-form');
+
+    if (stopBtn && saveModal && stopForm) {
+        stopBtn.addEventListener('click', function () { saveModal.style.display = 'flex'; });
+
+        document.getElementById('save-as-cancel-btn').addEventListener('click', function () {
+            saveModal.style.display = 'none';
+        });
+
+        document.getElementById('save-as-skip-btn').addEventListener('click', function () {
+            saveModal.style.display = 'none';
+            stopForm.submit();
+        });
+
+        document.getElementById('save-as-download-btn').addEventListener('click', function () {
+            var formats = [];
+            if (document.getElementById('save-html').checked) formats.push('html');
+            if (document.getElementById('save-csv').checked) formats.push('csv');
+            if (document.getElementById('save-json').checked) formats.push('json');
+
+            if (formats.length === 0) {
+                stopForm.submit();
+                return;
+            }
+
+            /* Trigger browser download dialogs sequentially */
+            var delay = 0;
+            formats.forEach(function (fmt) {
+                setTimeout(function () {
+                    var a = document.createElement('a');
+                    a.href = '{{ url_for("export_panel_monitor_session") }}?token={{ active_token }}&format=' + fmt;
+                    a.style.display = 'none';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                }, delay);
+                delay += 500;
+            });
+
+            /* After downloads are triggered, stop the panel */
+            setTimeout(function () {
+                saveModal.style.display = 'none';
+                stopForm.submit();
+            }, delay + 300);
+        });
+
+        saveModal.addEventListener('click', function (e) {
+            if (e.target === saveModal) saveModal.style.display = 'none';
+        });
+    }
+})();
+</script>
+{% endblock %}

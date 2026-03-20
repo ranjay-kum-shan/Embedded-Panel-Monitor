@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eagle Engineering Toolkit — Honeywell</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <div class="container">
+        <div class="app-header glass-header">
+            <div class="header-left">
+                <a class="home-button" href="{{ url_for('index') }}">
+                    <svg viewBox="0 0 20 20" width="16" height="16" style="vertical-align:-2px;margin-right:4px">
+                        <polygon points="10 1, 19 6, 19 14, 10 19, 1 14, 1 6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                    </svg>Home
+                </a>
+                <h1>Eagle Engineering Toolkit</h1>
+            </div>
+            <div class="header-right">
+                <button id="about-toggle" class="about-toggle" type="button" aria-label="Open About and Help">About</button>
+                <div class="theme-selector-wrapper">
+                    <select id="theme-selector" class="theme-selector" aria-label="Select theme">
+                        <option value="light-neon">🌟 Neon Light</option>
+                        <option value="dark-neon">🌌 Neon Dark</option>
+                        <option value="light-blueprint">🧭 Blueprint Light</option>
+                        <option value="dark-blueprint">🧭 Blueprint Dark</option>
+                        <option value="light-ocean">🌊 Ocean Light</option>
+                        <option value="dark-ocean">🌊 Ocean Dark</option>
+                        <option value="light-forest">🌲 Forest Light</option>
+                        <option value="dark-forest">🌲 Forest Dark</option>
+                        <option value="light-sunset">🌅 Sunset Light</option>
+                        <option value="dark-sunset">🌅 Sunset Dark</option>
+                        <option value="light-aurora">✨ Aurora Light</option>
+                        <option value="dark-aurora">✨ Aurora Dark</option>
+                        <option value="dark-cyberpunk">⚡ Cyberpunk</option>
+                    </select>
+                </div>
+                <button id="dark-toggle" class="dark-toggle" type="button" aria-label="Toggle dark/light">🌙</button>
+            </div>
+        </div>
+        {% block content %}{% endblock %}
+        <div id="aboutModal" class="modal" onclick="closeAbout(event)">
+            <div class="modal-content" onclick="event.stopPropagation()">
+                <div class="modal-header">
+                    <h2>About This App</h2>
+                    <button class="modal-close" onclick="closeAbout()">✕</button>
+                </div>
+                <div class="modal-body">
+                    <div class="help-section">
+                        <h3>Application</h3>
+                        <p>Honeywell Data Analysis Viewer combines spreadsheet analytics with live Linux panel telemetry in one Windows app.</p>
+                    </div>
+                    <div class="help-section">
+                        <h3>Owner</h3>
+                        <p>Ranjay Kumar Shandilya</p>
+                        <p>Honeywell Inc.</p>
+                        <p>Department: HBT instrusion</p>
+                    </div>
+                    <div class="help-section">
+                        <h3>What Teammates Need To Know</h3>
+                        <ol>
+                            <li>Install the app using the Windows setup file and launch it from the Start Menu or desktop shortcut.</li>
+                            <li>Use Excel or Google Sheets mode for offline analysis, or open Panel Monitor for live Linux panel telemetry.</li>
+                            <li>Panel credentials are entered manually inside the app and are not embedded in the installer.</li>
+                            <li>Use the export buttons or the stop action in Panel Monitor to save CSV, JSON, and HTML reports locally.</li>
+                        </ol>
+                    </div>
+                    <div class="help-section">
+                        <h3>Saved Reports</h3>
+                        <p>Panel monitor exports are saved under the local application data folder in DataAnalysisViewer\panel-monitor-exports.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Animated background elements -->
+        <div class="animated-bg">
+            <div class="blob blob-1"></div>
+            <div class="blob blob-2"></div>
+            <div class="blob blob-3"></div>
+        </div>
+    </div>
+    <script>
+        (function () {
+            const themeStorageKey = 'data-viewer-theme';
+            const darkStorageKey = 'data-viewer-dark-mode';
+            const body = document.body;
+            const themeSelector = document.getElementById('theme-selector');
+            const darkToggle = document.getElementById('dark-toggle');
+            const aboutToggle = document.getElementById('about-toggle');
+            const aboutModal = document.getElementById('aboutModal');
+
+            function applyTheme(themeName) {
+                // Remove all theme classes
+                body.classList.remove(
+                    'light-neon', 'dark-neon', 'light-blueprint', 'dark-blueprint', 'light-ocean', 'dark-ocean',
+                    'light-forest', 'dark-forest', 'light-sunset', 'dark-sunset',
+                    'light-aurora', 'dark-aurora', 'dark-cyberpunk'
+                );
+                
+                // Apply selected theme
+                body.classList.add(themeName);
+                
+                // If theme is dark-based, add dark-mode class
+                if (themeName.includes('dark') || themeName === 'dark-cyberpunk') {
+                    body.classList.add('dark-mode');
+                    darkToggle.textContent = '☀️';
+                } else {
+                    body.classList.remove('dark-mode');
+                    darkToggle.textContent = '🌙';
+                }
+            }
+
+            // Load saved theme
+            const savedTheme = localStorage.getItem(themeStorageKey) || 'light-neon';
+            themeSelector.value = savedTheme;
+            applyTheme(savedTheme);
+
+            // Theme selector change
+            themeSelector.addEventListener('change', function () {
+                localStorage.setItem(themeStorageKey, this.value);
+                applyTheme(this.value);
+            });
+
+            // Dark toggle button
+            darkToggle.addEventListener('click', function () {
+                const currentTheme = themeSelector.value;
+                const baseTheme = currentTheme.replace(/^(light|dark)-/, '');
+                const isDark = currentTheme.includes('dark');
+                const newTheme = isDark ? `light-${baseTheme}` : `dark-${baseTheme}`;
+                
+                // Handle special cases
+                if (currentTheme === 'dark-cyberpunk') {
+                    themeSelector.value = 'light-neon';
+                } else {
+                    themeSelector.value = newTheme;
+                }
+                
+                localStorage.setItem(themeStorageKey, themeSelector.value);
+                applyTheme(themeSelector.value);
+            });
+
+            window.closeAbout = function (event) {
+                if (!aboutModal) {
+                    return;
+                }
+                if (event && event.target !== aboutModal) {
+                    return;
+                }
+                aboutModal.style.display = 'none';
+            };
+
+            if (aboutToggle && aboutModal) {
+                aboutToggle.addEventListener('click', function () {
+                    aboutModal.style.display = 'flex';
+                });
+            }
+
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && aboutModal) {
+                    aboutModal.style.display = 'none';
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

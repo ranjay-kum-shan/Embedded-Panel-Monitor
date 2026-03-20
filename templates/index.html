@@ -1,0 +1,384 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Floating Reset Button -->
+<div class="floating-reset-container">
+    <form method="post" action="{{ url_for('reset') }}" class="reset-form">
+        <button class="floating-reset-btn" type="submit" title="Clear all loaded data">🔄</button>
+    </form>
+</div>
+
+<section class="hero-panel glass-card">
+    <div class="hero-content">
+        <h2>Smarter Data Discovery</h2>
+        <p>Upload Excel or connect Google Sheets to instantly explore charts, trends, and filtered insights.</p>
+        <div class="hero-badges">
+            <span class="hero-badge">Auto Sheet Detection</span>
+            <span class="hero-badge">Interactive Visuals</span>
+            <span class="hero-badge">Dark / Light Mode</span>
+        </div>
+    </div>
+    <div class="hero-illustration-wrap">
+        <img src="{{ url_for('static', filename='landing-hero.svg') }}" alt="Data visualization illustration" class="hero-illustration">
+    </div>
+</section>
+
+<!-- Utility Buttons Toolbar -->
+<div class="utility-toolbar">
+    <a href="{{ url_for('health') }}" class="utility-btn utility-btn-health" title="Check system health">
+        <span class="utility-icon">⚕️</span>
+        <span class="utility-label">Health Check</span>
+    </a>
+    <a href="{{ url_for('panel_monitor') }}" class="utility-btn utility-btn-monitor" title="Open live panel monitor">
+        <span class="utility-icon">🖧</span>
+        <span class="utility-label">Panel Monitor</span>
+    </a>
+    <button type="button" class="utility-btn utility-btn-template" onclick="downloadTemplate()" title="Download sample Excel template">
+        <span class="utility-icon">📋</span>
+        <span class="utility-label">Download Template</span>
+    </button>
+    <button type="button" class="utility-btn utility-btn-help" onclick="showHelp()" title="View usage guide">
+        <span class="utility-icon">❓</span>
+        <span class="utility-label">Help & Guide</span>
+    </button>
+</div>
+
+<form method="post" enctype="multipart/form-data" action="{{ url_for('data_viewer') }}" class="data-loader-form glass-card">
+    <div class="form-header">
+        <h3>📊 Load Your Data</h3>
+        <p class="form-subtext">Choose your data source and follow the steps below</p>
+    </div>
+
+    <div class="source-selector">
+        <label for="source" class="source-label">Data Source</label>
+        <select id="source" name="source" onchange="toggleSourceFields()" class="source-select">
+            <option value="excel" {% if selected_source == 'excel' %}selected{% endif %}>📁 Excel File</option>
+            <option value="google" {% if selected_source == 'google' %}selected{% endif %}>☁️ Google Sheets</option>
+        </select>
+    </div>
+
+    <input type="hidden" name="excel_file_token" value="{{ excel_file_token }}">
+
+    <!-- Excel Upload Section -->
+    <div id="excel-fields" class="source-section active-section">
+        <div class="upload-zone" id="dropZone" ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" style="cursor: pointer;">
+            <div class="upload-content">
+                <span class="upload-icon">📤</span>
+                <h4>Drop your Excel file here</h4>
+                <p>or click to browse</p>
+            </div>
+            <input id="excel_file" type="file" name="excel_file" accept=".xlsx,.xls" style="display: none;" onchange="handleFileSelect(event)">
+        </div>
+
+        <div class="google-field-group" style="margin-top: 14px;">
+            <label for="excel_header_row">🏷️ Header Row Number (optional)</label>
+            <input id="excel_header_row" type="number" min="1" name="excel_header_row" placeholder="Auto-detect" value="{{ excel_header_row }}">
+            <small class="field-hint">Leave empty to auto-detect the header row</small>
+        </div>
+
+        {% if excel_sheet_names %}
+            <div class="worksheet-selector">
+                <label for="excel_worksheet_name">📑 Select Worksheet Tab</label>
+                <select id="excel_worksheet_name" name="excel_worksheet_name" onchange="submitExcelTabChange()" class="worksheet-select">
+                    {% for name in excel_sheet_names %}
+                        <option value="{{ name }}" {% if name == excel_worksheet_name %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        {% else %}
+            <div class="google-field-group" style="margin-top: 14px;">
+                <label for="excel_worksheet_name">📄 Worksheet Name (optional)</label>
+                <input id="excel_worksheet_name" type="text" name="excel_worksheet_name" placeholder="Sheet1" value="{{ excel_worksheet_name }}">
+                <small class="field-hint">Leave empty to use the best sheet automatically</small>
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- Google Sheets Section -->
+    <div id="google-fields" class="source-section google-section clean-grid" style="display: none;">
+        <div class="google-field-group">
+            <label for="sheet_url">🔗 Google Sheet URL or ID</label>
+            <input id="sheet_url" type="text" name="sheet_url" placeholder="https://docs.google.com/spreadsheets/d/..." value="{{ sheet_url }}">
+            <small class="field-hint">Paste the full URL or just the sheet ID</small>
+        </div>
+
+        <div class="google-field-group">
+            <label for="google_service_account_file">🔑 Service Account Path (optional)</label>
+            <input id="google_service_account_file" type="text" name="google_service_account_file" placeholder="C:\\path\\to\\service-account.json" value="{{ google_service_account_file }}">
+            <small class="field-hint">Or upload JSON file below</small>
+        </div>
+
+        <div class="google-field-group">
+            <label for="google_service_account_json">📋 Or Upload Service Account JSON</label>
+            <input id="google_service_account_json" type="file" name="google_service_account_json" accept=".json,application/json">
+            <small class="field-hint">Download from Google Cloud Console</small>
+        </div>
+
+        <div class="google-field-group">
+            <label for="worksheet_name">📄 Worksheet Name (optional)</label>
+            <input id="worksheet_name" type="text" name="worksheet_name" placeholder="Sheet1" value="{{ google_worksheet_name }}">
+        </div>
+
+        <div class="google-field-group">
+            <label for="google_header_row">🏷️ Header Row Number (optional)</label>
+            <input id="google_header_row" type="number" min="1" name="google_header_row" placeholder="1" value="{{ google_header_row }}">
+        </div>
+    </div>
+
+    <button type="submit" class="primary-button load-data-btn">
+        <span class="btn-icon">▶️</span>
+        Load Data
+    </button>
+</form>
+
+{% if error_message %}
+    <div class="error alert-error">❌ {{ error_message }}</div>
+{% endif %}
+
+{% if summary.rows is defined %}
+    <div class="data-summary-card glass-card">
+        <div class="summary-header">
+            <h3>📈 Data Loaded Successfully</h3>
+        </div>
+        <div class="summary-stats">
+            {% if summary.sheet_name %}
+                <div class="stat-box">
+                    <span class="stat-label">Sheet Name</span>
+                    <span class="stat-value">{{ summary.sheet_name }}</span>
+                </div>
+            {% endif %}
+            <div class="stat-box">
+                <span class="stat-label">Total Rows</span>
+                <span class="stat-value">{{ summary.rows }}</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Total Columns</span>
+                <span class="stat-value">{{ summary.columns }}</span>
+            </div>
+        </div>
+        {% if analytics_token %}
+            <a href="{{ url_for('dashboard', token=analytics_token) }}" class="analytics-button">
+                <span class="btn-icon">📊</span>
+                View Analytics & Visualizations
+            </a>
+        {% endif %}
+    </div>
+{% endif %}
+
+{% if headers and rows %}
+    <div class="data-preview-card glass-card">
+        <div class="preview-header">
+            <h3>👀 Data Preview</h3>
+            <span class="preview-count">Showing first {{ rows|length }} rows</span>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        {% for header in headers %}
+                            <th>{{ header }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                        <tr>
+                            {% for value in row %}
+                                <td>{{ value }}</td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endif %}
+
+<!-- Help Modal -->
+<div id="helpModal" class="modal" onclick="closeHelp(event)">
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <h2>❓ Help & Guide</h2>
+            <button class="modal-close" onclick="closeHelp()">✕</button>
+        </div>
+        <div class="modal-body">
+            <div class="help-section">
+                <h3>📁 Using Excel Files</h3>
+                <ol>
+                    <li>Prepare your Excel file with data in the first row as headers</li>
+                    <li>Drag & drop your .xlsx or .xls file into the upload zone</li>
+                    <li>Optionally set header row number and worksheet name/tab</li>
+                    <li>Click "Load Data" to import and analyze</li>
+                </ol>
+            </div>
+            <div class="help-section">
+                <h3>☁️ Using Google Sheets</h3>
+                <ol>
+                    <li>Switch to "Google Sheets" data source</li>
+                    <li>Paste your Google Sheets URL or ID</li>
+                    <li>For authentication:
+                        <ul>
+                            <li>Option A: Upload your Service Account JSON file (easiest)</li>
+                            <li>Option B: Provide the path to your credentials file</li>
+                        </ul>
+                    </li>
+                    <li>Specify the worksheet name if not using the default sheet</li>
+                    <li>Click "Load Data" to import and analyze</li>
+                </ol>
+            </div>
+            <div class="help-section">
+                <h3>🔐 Getting Google Service Account</h3>
+                <ol>
+                    <li>Go to <a href="https://console.cloud.google.com" target="_blank">Google Cloud Console</a></li>
+                    <li>Create a new project or select existing one</li>
+                    <li>Enable Google Sheets API</li>
+                    <li>Create a Service Account and download the JSON key</li>
+                    <li>Share your Google Sheet with the service account email</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Drag and Drop functionality
+const dropZone = document.getElementById('dropZone');
+if (dropZone) {
+    dropZone.addEventListener('click', () => {
+        const fileInput = document.getElementById('excel_file');
+        if (fileInput) {
+            fileInput.click();
+        }
+    });
+}
+
+function handleDragOver(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (document.getElementById('dropZone')) {
+        document.getElementById('dropZone').classList.add('drag-over');
+    }
+}
+
+function handleDragLeave(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (document.getElementById('dropZone')) {
+        document.getElementById('dropZone').classList.remove('drag-over');
+    }
+}
+
+// Store selected file to pass to form
+let selectedFile = null;
+
+// Drag and Drop functionality - just store the file
+function handleDrop(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const dropZone = document.getElementById('dropZone');
+    if (dropZone) {
+        dropZone.classList.remove('drag-over');
+    }
+    
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        selectedFile = files[0];
+        const fileInput = document.getElementById('excel_file');
+        if (fileInput) {
+            const dt = new DataTransfer();
+            dt.items.add(selectedFile);
+            fileInput.files = dt.files;
+        }
+        updateUploadDisplay(selectedFile);
+    }
+}
+
+function handleFileSelect(e) {
+    if (e.target.files.length > 0) {
+        selectedFile = e.target.files[0];
+        updateUploadDisplay(selectedFile);
+    }
+}
+
+function updateUploadDisplay(file) {
+    const uploadContent = document.querySelector('#dropZone .upload-content');
+    if (uploadContent) {
+        uploadContent.innerHTML = `<span class="upload-icon">✅</span><h4>File selected</h4><p>${file.name}</p>`;
+    }
+}
+
+// Intercept form submission to include the selected file
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.querySelector('.data-loader-form');
+    if (form) {
+        form.addEventListener('submit', function() {
+            const source = document.getElementById('source').value;
+            if (source === 'excel' && selectedFile) {
+                // Create FormData and add the selected file
+                const fileInput = document.getElementById('excel_file');
+                if (fileInput) {
+                    const dt = new DataTransfer();
+                    dt.items.add(selectedFile);
+                    fileInput.files = dt.files;
+                }
+            }
+        });
+    }
+});
+
+function submitExcelTabChange() {
+    const source = document.getElementById('source').value;
+    if (source === 'excel') {
+        document.querySelector('form').submit();
+    }
+}
+
+function toggleSourceFields() {
+    const source = document.getElementById('source').value;
+    const excelFields = document.getElementById('excel-fields');
+    const googleFields = document.getElementById('google-fields');
+    
+    if (source === 'google') {
+        excelFields.classList.remove('active-section');
+        googleFields.style.display = 'grid';
+        googleFields.classList.add('active-section');
+    } else {
+        excelFields.classList.add('active-section');
+        googleFields.style.display = 'none';
+        googleFields.classList.remove('active-section');
+    }
+}
+
+// Utility button functions
+function downloadTemplate() {
+    // Create a sample CSV file for download
+    const sampleData = 'Name,Age,City,Salary\nAlice,28,New York,75000\nBob,34,San Francisco,95000\nCarol,29,Boston,80000';
+    const blob = new Blob([sampleData], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Data_Template.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+}
+
+function showHelp() {
+    document.getElementById('helpModal').style.display = 'flex';
+}
+
+function closeHelp(event) {
+    if (event && event.target !== document.getElementById('helpModal')) return;
+    document.getElementById('helpModal').style.display = 'none';
+}
+
+// Close modal on Escape key
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        document.getElementById('helpModal').style.display = 'none';
+    }
+});
+
+// Initialize on page load
+toggleSourceFields();
+</script>
+{% endblock %}

@@ -1,0 +1,9 @@
+Flask==3.0.3
+openpyxl==3.1.5
+xlrd==2.0.1
+gspread==6.1.2
+google-auth==2.35.0
+python-dotenv==1.0.1
+pandas==3.0.1
+plotly==6.5.2
+paramiko==3.5.0

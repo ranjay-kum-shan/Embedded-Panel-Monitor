@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="health-header">
+    <h2>System Health Check</h2>
+    {% if health.overall == 'ready' %}
+        <div class="health-badge pass">Ready to use</div>
+    {% else %}
+        <div class="health-badge fail">Needs attention</div>
+    {% endif %}
+</div>
+
+<div class="health-summary">
+    <div><strong>Excel Mode:</strong> {% if health.excel_ready %}Ready{% else %}Not Ready{% endif %}</div>
+    <div><strong>Google Mode:</strong> {% if health.google_ready %}Ready{% else %}Not Ready{% endif %}</div>
+</div>
+
+<div class="health-list">
+    {% for check in health.checks %}
+        <div class="health-item {{ check.status }}">
+            <div class="health-title">{{ check.name }}</div>
+            <div class="health-details">{{ check.details }}</div>
+        </div>
+    {% endfor %}
+</div>
+
+<a class="back-link" href="{{ url_for('index') }}">Back to Home</a>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="hero-panel glass-card welcome-hero">
+    <div class="hero-content">
+        <h2>Welcome To Honeywell Data Analysis Viewer</h2>
+        <p>This app is designed for spreadsheet analysis and live Linux panel monitoring, packaged so teammates can install and use it without local Python setup.</p>
+        <div class="hero-badges">
+            <span class="hero-badge">Installer Ready</span>
+            <span class="hero-badge">Panel Monitoring</span>
+            <span class="hero-badge">Exportable Reports</span>
+        </div>
+    </div>
+    <div class="hero-illustration-wrap">
+        <img src="{{ url_for('static', filename='landing-hero.svg') }}" alt="Honeywell Data Analysis Viewer" class="hero-illustration">
+    </div>
+</section>
+
+<section class="welcome-grid">
+    <div class="welcome-card glass-card">
+        <h3>Quick Start</h3>
+        <ol>
+            <li>Open the app from the Start Menu or desktop shortcut.</li>
+            <li>Choose Excel, Google Sheets, or Panel Monitor based on your task.</li>
+            <li>For Panel Monitor, enter the panel IP, username, and password inside the app.</li>
+            <li>Export reports from the running session, or click Stop to auto-save HTML, CSV, and JSON reports.</li>
+        </ol>
+    </div>
+    <div class="welcome-card glass-card">
+        <h3>Where Reports Are Saved</h3>
+        <p>Panel monitor exports are saved locally under:</p>
+        <p class="welcome-path">%LOCALAPPDATA%\DataAnalysisViewer\panel-monitor-exports</p>
+        <p>You can also open that folder directly from the Panel Monitor page.</p>
+    </div>
+    <div class="welcome-card glass-card">
+        <h3>Support</h3>
+        <p><strong>Owner:</strong> Ranjay Kumar Shandilya</p>
+        <p><strong>Company:</strong> Honeywell Inc.</p>
+        <p><strong>Department:</strong> HBT instrusion</p>
+        <p>Use the About button in the header for an in-app usage summary.</p>
+    </div>
+    <div class="welcome-card glass-card">
+        <h3>Open A Workflow</h3>
+        <div class="welcome-actions">
+            <a href="{{ url_for('index') }}" class="analytics-button">Open Home</a>
+            <a href="{{ url_for('data_viewer') }}" class="ghost-button panel-link-button">Open Data Viewer</a>
+            <a href="{{ url_for('panel_monitor') }}" class="ghost-button panel-link-button">Open Panel Monitor</a>
+            <a href="{{ url_for('health') }}" class="ghost-button panel-link-button">Open Health Check</a>
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,566 @@
+{% extends "base.html" %}
+
+{% block content %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<div class="dashboard-header">
+    <h1>📊 Analytics Dashboard</h1>
+    <a href="{{ url_for('data_viewer') }}" class="back-link">← Back to Data Viewer</a>
+</div>
+
+<div class="dashboard-tabs" role="tablist" aria-label="Dashboard views">
+    <button class="tab-button active" data-tab-target="analytics-tab" role="tab" aria-selected="true" type="button">Analytics & Visualizations</button>
+    <button class="tab-button" data-tab-target="custom-tab" role="tab" aria-selected="false" type="button">Custom Analytics</button>
+    <button class="tab-button" data-tab-target="raw-data-tab" role="tab" aria-selected="false" type="button">Raw Data</button>
+</div>
+
+{% if error_message %}
+    <div class="error">{{ error_message }}</div>
+{% else %}
+
+<section id="analytics-tab" class="tab-panel active" role="tabpanel">
+
+<form method="get" class="form-card glass-card dashboard-controls">
+    <input type="hidden" name="token" value="{{ analytics_token }}">
+
+    <div class="controls-grid controls-grid-clean">
+        <div class="control-field">
+            <label for="numeric_col">Numeric Detail</label>
+            <select id="numeric_col" name="numeric_col">
+                <option value="">Auto</option>
+                {% for col in numeric_cols %}
+                    <option value="{{ col }}" {% if col == selected_numeric_col %}selected{% endif %}>{{ col }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="control-field">
+            <label for="category_col">Category Detail</label>
+            <select id="category_col" name="category_col">
+                <option value="">Auto</option>
+                {% for col in categorical_cols %}
+                    <option value="{{ col }}" {% if col == selected_category_col %}selected{% endif %}>{{ col }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="control-field">
+            <label for="filter_col">Filter Column</label>
+            <select id="filter_col" name="filter_col">
+                <option value="">No Filter</option>
+                {% for col in filter_columns %}
+                    <option value="{{ col }}" {% if col == selected_filter_col %}selected{% endif %}>{{ col }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="control-field">
+            <label for="filter_value">Filter Value (contains)</label>
+            <input id="filter_value" type="text" name="filter_value" value="{{ filter_value }}" placeholder="e.g. Nagaland">
+        </div>
+
+        <div class="control-field control-field-small">
+            <label for="top_n">Top Categories</label>
+            <input id="top_n" type="number" min="3" max="30" name="top_n" value="{{ top_n }}">
+        </div>
+
+        <div class="control-field control-field-small">
+            <label for="trend_limit">Trend Rows</label>
+            <input id="trend_limit" type="number" min="20" max="500" name="trend_limit" value="{{ trend_limit }}">
+        </div>
+
+        <div class="control-field control-field-small">
+            <label for="detail_limit">Preview Rows</label>
+            <input id="detail_limit" type="number" min="5" max="200" name="detail_limit" value="{{ detail_limit }}">
+        </div>
+    </div>
+
+    <div class="control-field control-field-full">
+        <label for="detail_cols">Preview Columns (hold Ctrl to pick multiple)</label>
+        <select id="detail_cols" name="detail_cols" multiple size="5">
+            {% for col in filter_columns %}
+                <option value="{{ col }}" {% if col in selected_detail_cols %}selected{% endif %}>{{ col }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="controls-actions">
+        <button class="primary-button" type="submit">Apply View</button>
+        <a href="{{ url_for('dashboard', token=analytics_token) }}" class="analytics-button">Reset</a>
+        <span class="controls-note">Filtered rows: {{ filtered_row_count }}</span>
+    </div>
+</form>
+
+<div class="form-card glass-card dashboard-controls">
+    <h3>Power BI / Tableau</h3>
+    <p class="controls-note">Export the current view as CSV, then import it into Power BI Desktop or Tableau Desktop.</p>
+    <div class="controls-actions">
+        <a
+            class="analytics-button"
+            href="{{ url_for('export_bi_csv', token=analytics_token, filter_col=selected_filter_col, filter_value=filter_value) }}"
+        >
+            Export CSV for BI Tools
+        </a>
+        <a
+            class="analytics-button"
+            href="{{ url_for('open_setup_folder', token=analytics_token) }}"
+        >
+            Open Setup Folder
+        </a>
+        <span class="controls-note">Power BI: Get Data → Text/CSV | Tableau: Connect → Text file</span>
+    </div>
+</div>
+
+<!-- Overview Metrics -->
+<div class="metrics-grid">
+    <div class="metric-card">
+        <div class="metric-label">Total Rows</div>
+        <div class="metric-value">{{ overview_metrics.total_rows | default(0) }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Total Columns</div>
+        <div class="metric-value">{{ overview_metrics.total_columns | default(0) }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Numeric Columns</div>
+        <div class="metric-value">{{ overview_metrics.numeric_columns | default(0) }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Categorical Columns</div>
+        <div class="metric-value">{{ overview_metrics.categorical_columns | default(0) }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Missing Values</div>
+        <div class="metric-value">{{ overview_metrics.missing_values | default(0) }}</div>
+    </div>
+</div>
+
+<!-- Statistics Summary -->
+{% if summary_stats %}
+<div class="section">
+    <h2>📈 Summary Statistics</h2>
+    <div class="stats-grid">
+        {% for col_name, stats in summary_stats.items() %}
+        <div class="stat-card">
+            <h3>{{ col_name }}</h3>
+            <div class="stat-item">
+                <span class="stat-label">Count:</span>
+                <span class="stat-value">{{ stats.count }}</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Mean:</span>
+                <span class="stat-value">{{ "%.2f"|format(stats.mean) }}</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Median:</span>
+                <span class="stat-value">{{ "%.2f"|format(stats.median) }}</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Std Dev:</span>
+                <span class="stat-value">{{ "%.2f"|format(stats.std) }}</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Min:</span>
+                <span class="stat-value">{{ "%.2f"|format(stats.min) }}</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Max:</span>
+                <span class="stat-value">{{ "%.2f"|format(stats.max) }}</span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Visualizations -->
+<div class="section">
+    <h2>📊 Interactive Visualizations</h2>
+    
+    <!-- Distribution Chart -->
+    {% if charts.distribution %}
+    <div class="chart-container">
+        <h3>Distribution Analysis{% if selected_numeric_col %} — {{ selected_numeric_col }}{% endif %}</h3>
+        <div id="distribution-chart"></div>
+    </div>
+    {% endif %}
+    
+    <!-- Pie Chart -->
+    {% if charts.pie_chart %}
+    <div class="chart-container">
+        <h3>Category Distribution{% if selected_category_col %} — {{ selected_category_col }}{% endif %}</h3>
+        <div id="pie-chart"></div>
+    </div>
+    {% endif %}
+    
+    <!-- Top Categories Animated Chart -->
+    {% if charts.top_categories %}
+    <div class="chart-container">
+        <h3>Top {{ top_n }} Categories (Animated Ranking){% if selected_category_col %} — {{ selected_category_col }}{% endif %}</h3>
+        <div id="top-categories-chart"></div>
+    </div>
+    {% endif %}
+    
+    <!-- Correlation Heatmap -->
+    {% if charts.correlation %}
+    <div class="chart-container full-width">
+        <h3>Correlation Matrix Heatmap</h3>
+        <div id="correlation-chart"></div>
+    </div>
+    {% endif %}
+    
+    <!-- Trend Analysis -->
+    {% if charts.trends %}
+    <div class="chart-container full-width">
+        <h3>Numeric Trends & Patterns</h3>
+        <div id="trends-chart"></div>
+    </div>
+    {% endif %}
+    
+    <!-- Numeric Comparison -->
+    {% if charts.comparison %}
+    <div class="chart-container">
+        <h3>Numeric Analysis by Category</h3>
+        <div id="comparison-chart"></div>
+    </div>
+    {% endif %}
+</div>
+
+{% if preview_headers and preview_rows %}
+<div class="section">
+    <h2>🔎 Filtered Detail Preview</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    {% for col in preview_headers %}
+                        <th>{{ col }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in preview_rows %}
+                    <tr>
+                        {% for value in row %}
+                            <td>{{ value }}</td>
+                        {% endfor %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+</section>
+
+<section id="custom-tab" class="tab-panel" role="tabpanel">
+    <div class="custom-analytics-header">
+        <h2>✨ Custom Analytics</h2>
+        <p class="subtitle">Select columns and rows to create your personalized visualizations</p>
+    </div>
+
+    <form id="customAnalyticsForm" class="form-card glass-card minimal-controls">
+        <input type="hidden" name="token" value="{{ analytics_token }}">
+        
+        <div class="minimal-grid">
+            <div class="form-group">
+                <label for="custom_numeric_cols">📊 Numeric Columns (hold Ctrl/Cmd for multiple)</label>
+                <select id="custom_numeric_cols" name="custom_numeric_cols" multiple size="6" class="minimal-select">
+                    {% for col in numeric_cols %}
+                        <option value="{{ col }}">{{ col }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="custom_categorical_cols">🏷️ Categorical Columns (hold Ctrl/Cmd for multiple)</label>
+                <select id="custom_categorical_cols" name="custom_categorical_cols" multiple size="6" class="minimal-select">
+                    {% for col in categorical_cols %}
+                        <option value="{{ col }}">{{ col }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="row-range-controls">
+            <label>📏 Row Range (optional)</label>
+            <div class="range-inputs">
+                <input type="number" id="custom_row_start" name="custom_row_start" placeholder="Start (e.g., 1)" min="1" class="range-input">
+                <span>to</span>
+                <input type="number" id="custom_row_end" name="custom_row_end" placeholder="End (e.g., 100)" min="1" class="range-input">
+                <span class="help-text">Leave empty to use all rows</span>
+            </div>
+        </div>
+
+        <div class="custom-actions">
+            <button type="button" class="primary-button" onclick="generateCustomCharts()">Generate Charts</button>
+            <button type="button" class="ghost-button" onclick="clearCustomSelection()">Clear Selection</button>
+        </div>
+    </form>
+
+    <div id="custom-charts-container" class="custom-charts-area">
+        <div class="empty-state">
+            <svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="10" y="70" width="15" height="40" fill="var(--accent)" opacity="0.3"/>
+                <rect x="35" y="50" width="15" height="60" fill="var(--accent)" opacity="0.5"/>
+                <rect x="60" y="30" width="15" height="80" fill="var(--accent)" opacity="0.7"/>
+                <rect x="85" y="45" width="15" height="65" fill="var(--accent)" opacity="0.9"/>
+            </svg>
+            <p>Select columns and click "Generate Charts" to visualize your data</p>
+        </div>
+    </div>
+</section>
+
+<section id="raw-data-tab" class="tab-panel" role="tabpanel">
+    <div class="section">
+        <h2>🧾 Raw Data</h2>
+        <div class="summary">
+            <span><strong>Total Raw Rows:</strong> {{ raw_rows | length }}</span>
+            <span><strong>Total Columns:</strong> {{ raw_headers | length }}</span>
+        </div>
+        {% if raw_headers and raw_rows %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        {% for header in raw_headers %}
+                            <th>{{ header }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in raw_rows %}
+                        <tr>
+                            {% for value in row %}
+                                <td>{{ value }}</td>
+                            {% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+            <div class="error">Raw data is not available for this view.</div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- Tips Section -->
+<div class="tips-section">
+    <h3>💡 Tips</h3>
+    <ul>
+        <li>Hover over charts to see detailed information</li>
+        <li>Click legend items to show/hide data series</li>
+        <li>Use chart toolbar to zoom, pan, and reset view</li>
+        <li>Double-click to auto-scale axes</li>
+    </ul>
+</div>
+
+{% endif %}
+
+<script>
+const chartPayloads = {{ charts | tojson }};
+const chartMap = {
+    distribution: 'distribution-chart',
+    pie_chart: 'pie-chart',
+    top_categories: 'top-categories-chart',
+    correlation: 'correlation-chart',
+    trends: 'trends-chart',
+    comparison: 'comparison-chart'
+};
+
+function renderCharts() {
+    if (!window.Plotly || !chartPayloads) {
+        return;
+    }
+
+    Object.entries(chartMap).forEach(([chartKey, elementId]) => {
+        const payload = chartPayloads[chartKey];
+        const element = document.getElementById(elementId);
+        if (!payload || !element) {
+            return;
+        }
+
+        try {
+            const figure = typeof payload === 'string' ? JSON.parse(payload) : payload;
+                window.Plotly.newPlot(
+                    element,
+                    figure.data || [],
+                    figure.layout || {},
+                    {
+                        responsive: true,
+                        displaylogo: false,
+                    }
+                ).then(() => {
+                    const target = document.getElementById(elementId);
+                    if (target) {
+                        window.Plotly.Plots.resize(target);
+                    }
+                });
+        } catch (error) {
+            element.innerText = 'Could not render chart.';
+        }
+    });
+}
+
+document.addEventListener('DOMContentLoaded', renderCharts);
+
+function resizePlotlyElement(element) {
+    if (!element || !window.Plotly) {
+        return;
+    }
+
+    const width = element.clientWidth || element.parentElement?.clientWidth;
+    const height = element.clientHeight || element.parentElement?.clientHeight;
+    if (width && height) {
+        window.Plotly.relayout(element, { width: width, height: height });
+    }
+    window.Plotly.Plots.resize(element);
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    const tabButtons = document.querySelectorAll('.tab-button');
+    const panels = document.querySelectorAll('.tab-panel');
+
+    tabButtons.forEach((button) => {
+        button.addEventListener('click', function () {
+            const targetId = button.getAttribute('data-tab-target');
+
+            tabButtons.forEach((item) => {
+                item.classList.remove('active');
+                item.setAttribute('aria-selected', 'false');
+            });
+
+            panels.forEach((panel) => {
+                panel.classList.remove('active');
+            });
+
+            button.classList.add('active');
+            button.setAttribute('aria-selected', 'true');
+            const targetPanel = document.getElementById(targetId);
+            if (targetPanel) {
+                targetPanel.classList.add('active');
+                    if (targetId === 'custom-tab' && window.Plotly) {
+                        const customCharts = targetPanel.querySelectorAll('.minimal-chart-card > div');
+                        customCharts.forEach((chartEl) => {
+                        requestAnimationFrame(() => resizePlotlyElement(chartEl));
+                        });
+                    }
+            }
+        });
+    });
+});
+
+window.addEventListener('resize', function () {
+    Object.values(chartMap).forEach((id) => {
+        const element = document.getElementById(id);
+        if (element && window.Plotly) {
+            resizePlotlyElement(element);
+        }
+    });
+
+    const customCharts = document.querySelectorAll('.minimal-chart-card > div');
+    customCharts.forEach((chartEl) => resizePlotlyElement(chartEl));
+});
+
+// Custom Analytics Functions
+function generateCustomCharts() {
+    const numericCols = Array.from(document.getElementById('custom_numeric_cols').selectedOptions).map(opt => opt.value);
+    const categoricalCols = Array.from(document.getElementById('custom_categorical_cols').selectedOptions).map(opt => opt.value);
+    const rowStart = document.getElementById('custom_row_start').value;
+    const rowEnd = document.getElementById('custom_row_end').value;
+    const token = document.querySelector('input[name="token"]').value;
+
+    if (numericCols.length === 0 && categoricalCols.length === 0) {
+        alert('Please select at least one column to visualize');
+        return;
+    }
+
+    const container = document.getElementById('custom-charts-container');
+    container.innerHTML = '<div class="loading-spinner">Generating charts...</div>';
+
+    const params = new URLSearchParams({
+        token: token,
+        custom_numeric: numericCols.join(','),
+        custom_categorical: categoricalCols.join(','),
+        row_start: rowStart || '',
+        row_end: rowEnd || ''
+    });
+
+    fetch(`{{ url_for('dashboard') }}?${params.toString()}&custom_mode=1`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                container.innerHTML = `<div class="error-state">${data.error}</div>`;
+                return;
+            }
+
+            container.innerHTML = '';
+            
+            if (data.charts && Object.keys(data.charts).length > 0) {
+                Object.entries(data.charts).forEach(([key, chartData]) => {
+                    const chartDiv = document.createElement('div');
+                    chartDiv.className = 'minimal-chart-card glass-card';
+                    chartDiv.innerHTML = `<div id="custom-chart-${key}"></div>`;
+                    container.appendChild(chartDiv);
+
+                    try {
+                        const figure = typeof chartData === 'string' ? JSON.parse(chartData) : chartData;
+                        const isPieChart = Array.isArray(figure.data)
+                            && figure.data.some((trace) => trace.type === 'pie');
+                        figure.layout = Object.assign(
+                            {
+                                autosize: true,
+                                margin: { l: 44, r: 44, t: 50, b: 60 },
+                                legend: isPieChart
+                                    ? { orientation: 'h', x: 0.5, xanchor: 'center', y: -0.2 }
+                                    : (figure.layout && figure.layout.legend) || undefined
+                            },
+                            figure.layout || {}
+                        );
+                        window.Plotly.newPlot(
+                            `custom-chart-${key}`,
+                            figure.data || [],
+                            figure.layout || {},
+                            { responsive: true, displaylogo: false }
+                        ).then(() => {
+                            const target = document.getElementById(`custom-chart-${key}`);
+                            if (target) {
+                                requestAnimationFrame(() => resizePlotlyElement(target));
+                            }
+                        });
+                    } catch (error) {
+                        chartDiv.innerHTML = '<p class="error">Could not render chart</p>';
+                    }
+                });
+            } else {
+                container.innerHTML = '<div class="empty-state"><p>No charts generated. Try selecting different columns.</p></div>';
+            }
+        })
+        .catch(error => {
+            container.innerHTML = `<div class="error-state">Failed to generate charts: ${error.message}</div>`;
+        });
+}
+
+function clearCustomSelection() {
+    document.getElementById('custom_numeric_cols').selectedIndex = -1;
+    document.getElementById('custom_categorical_cols').selectedIndex = -1;
+    document.getElementById('custom_row_start').value = '';
+    document.getElementById('custom_row_end').value = '';
+    
+    const container = document.getElementById('custom-charts-container');
+    container.innerHTML = `
+        <div class="empty-state">
+            <svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="10" y="70" width="15" height="40" fill="var(--accent)" opacity="0.3"/>
+                <rect x="35" y="50" width="15" height="60" fill="var(--accent)" opacity="0.5"/>
+                <rect x="60" y="30" width="15" height="80" fill="var(--accent)" opacity="0.7"/>
+                <rect x="85" y="45" width="15" height="65" fill="var(--accent)" opacity="0.9"/>
+            </svg>
+            <p>Select columns and click "Generate Charts" to visualize your data</p>
+        </div>
+    `;
+}
+
+</script>
+{% endblock %}

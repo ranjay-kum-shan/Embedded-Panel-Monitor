@@ -1,0 +1,269 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+{# ── Animated Particle Canvas ── #}
+<canvas id="hub-particles" class="hub-particles-canvas"></canvas>
+
+{# ── Hero Section ── #}
+<section class="hub-hero">
+    <div class="hub-hero-content">
+        <div class="hub-brand-mark">
+            <div class="hub-logo-ring">
+                <svg class="hub-logo-svg" viewBox="0 0 100 100" width="80" height="80">
+                    <defs>
+                        <linearGradient id="logoGrad" x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stop-color="var(--accent)"/>
+                            <stop offset="100%" stop-color="var(--accent-2)"/>
+                        </linearGradient>
+                    </defs>
+                    <polygon points="50 5, 93 27.5, 93 72.5, 50 95, 7 72.5, 7 27.5"
+                             fill="none" stroke="url(#logoGrad)" stroke-width="2.5" class="hub-hex-outline"/>
+                    <polygon points="50 20, 77 35, 77 65, 50 80, 23 65, 23 35"
+                             fill="url(#logoGrad)" opacity="0.15" class="hub-hex-fill"/>
+                    <text x="50" y="58" text-anchor="middle" fill="url(#logoGrad)"
+                          font-size="26" font-weight="800" font-family="Arial">E</text>
+                </svg>
+            </div>
+        </div>
+        <h1 class="hub-title">Eagle Engineering Toolkit</h1>
+        <p class="hub-subtitle">Unified diagnostics, data analysis, and real-time panel monitoring for Honeywell Eagle firmware teams.</p>
+        <div class="hub-stats-row">
+            <div class="hub-stat hub-stat-glow">
+                <span class="hub-stat-value" id="active-panels-count">{{ active_panels }}</span>
+                <span class="hub-stat-label">Active Panels</span>
+                <div class="hub-stat-bar"><div class="hub-stat-bar-fill" style="width:{% if active_panels > 0 %}100{% else %}0{% endif %}%"></div></div>
+            </div>
+            <div class="hub-stat hub-stat-glow">
+                <span class="hub-stat-value">v1.2</span>
+                <span class="hub-stat-label">Version</span>
+                <div class="hub-stat-bar"><div class="hub-stat-bar-fill" style="width:100%"></div></div>
+            </div>
+            <div class="hub-stat hub-stat-glow">
+                <span class="hub-stat-value">SSH</span>
+                <span class="hub-stat-label">Protocol</span>
+                <div class="hub-stat-bar"><div class="hub-stat-bar-fill" style="width:100%"></div></div>
+            </div>
+        </div>
+    </div>
+    <div class="hub-hero-glow"></div>
+</section>
+
+{# ── Module Cards ── #}
+<section class="hub-modules">
+    <h2 class="hub-section-title"><span class="section-title-icon">◈</span> Modules</h2>
+
+    <div class="hub-grid">
+        {# ── Data Analysis ── #}
+        <a href="{{ url_for('data_viewer') }}" class="hub-card hub-card-active hub-card-data" data-tilt>
+            <div class="hub-card-glow"></div>
+            <div class="hub-card-inner">
+                <div class="hub-card-header">
+                    <div class="hub-card-icon-wrap hub-icon-data">
+                        <span class="hub-card-icon">📊</span>
+                    </div>
+                    <span class="hub-card-status-dot hub-dot-active"></span>
+                </div>
+                <h3>Data Analysis</h3>
+                <p>Upload Excel or connect Google Sheets. Interactive charts, trend detection, summary statistics, and CSV export for Power BI / Tableau.</p>
+                <div class="hub-card-tags">
+                    <span class="hub-tag">Excel</span>
+                    <span class="hub-tag">Google Sheets</span>
+                    <span class="hub-tag">Plotly Charts</span>
+                </div>
+                <div class="hub-card-footer">
+                    <span class="hub-card-action">Open Module <span class="hub-card-arrow">→</span></span>
+                </div>
+            </div>
+        </a>
+
+        {# ── Panel Monitor ── #}
+        <a href="{{ url_for('panel_monitor') }}" class="hub-card hub-card-active hub-card-monitor" data-tilt>
+            <div class="hub-card-glow"></div>
+            <div class="hub-card-inner">
+                <div class="hub-card-header">
+                    <div class="hub-card-icon-wrap hub-icon-monitor">
+                        <span class="hub-card-icon">🖥️</span>
+                    </div>
+                    {% if active_panels > 0 %}
+                        <span class="hub-card-live-badge"><span class="live-dot"></span> {{ active_panels }} live</span>
+                    {% else %}
+                        <span class="hub-card-status-dot hub-dot-active"></span>
+                    {% endif %}
+                </div>
+                <h3>Live Panel Monitor</h3>
+                <p>SSH into Eagle i.MX6 panels. Real-time memory, CPU, load-average graphs, per-process tracking, leak trend analysis, and multi-panel support.</p>
+                <div class="hub-card-tags">
+                    <span class="hub-tag">SSH / Paramiko</span>
+                    <span class="hub-tag">Multi-Panel</span>
+                    <span class="hub-tag">Auto Export</span>
+                </div>
+                <div class="hub-card-footer">
+                    <span class="hub-card-action">Open Module <span class="hub-card-arrow">→</span></span>
+                </div>
+            </div>
+        </a>
+
+        {# ── Upcoming modules ── #}
+        {% set upcoming = [
+            {"name": "Diagnostics Streaming", "icon": "🔬", "desc": "Stream and visualize live log output, assert dumps, and diagnostic payloads from embedded panels over serial or SSH.", "tags": ["Serial / SSH", "Log Parser", "Live View"], "class": "hub-icon-diagnostics"},
+            {"name": "Regression Test Runner", "icon": "🧪", "desc": "Run automated firmware regression tests, collect results, and compare performance baselines across firmware builds.", "tags": ["Automation", "Baselines", "Reports"], "class": "hub-icon-regression"},
+            {"name": "Log Analyzer", "icon": "📜", "desc": "Parse Eagle panel logs, correlate events, flag anomalies, and generate timeline visualizations for field debugging.", "tags": ["ISOM / CRM", "Event Timeline", "Anomaly Detection"], "class": "hub-icon-logs"},
+            {"name": "Config Manager", "icon": "⚙️", "desc": "View, diff, and push panel configuration files. Compare configs across firmware versions and panel types.", "tags": ["Diff Engine", "Version Compare", "Push / Pull"], "class": "hub-icon-config"}
+        ] %}
+        {% for mod in upcoming %}
+        <div class="hub-card hub-card-disabled" data-tilt>
+            <div class="hub-card-inner">
+                <div class="hub-card-header">
+                    <div class="hub-card-icon-wrap {{ mod.class }}">
+                        <span class="hub-card-icon">{{ mod.icon }}</span>
+                    </div>
+                    <span class="hub-card-soon-badge">Coming Soon</span>
+                </div>
+                <h3>{{ mod.name }}</h3>
+                <p>{{ mod.desc }}</p>
+                <div class="hub-card-tags">
+                    {% for tag in mod.tags %}
+                    <span class="hub-tag hub-tag-muted">{{ tag }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+{# ── System Overview ── #}
+<section class="hub-system-overview">
+    <h2 class="hub-section-title"><span class="section-title-icon">◈</span> ISP Eagle System Overview</h2>
+    <div class="hub-overview-img-wrap glass-card">
+        <img src="{{ url_for('static', filename='eagle-system-overview.png') }}" alt="ISP Eagle System Overview – Release 1" class="hub-overview-img" loading="lazy">
+    </div>
+</section>
+
+{# ── Quick Access ── #}
+<section class="hub-quick-links">
+    <h2 class="hub-section-title"><span class="section-title-icon">◈</span> Quick Access</h2>
+    <div class="hub-links-row">
+        <a href="{{ url_for('health') }}" class="hub-quick-btn">
+            <span class="hub-qb-icon">⚕️</span>
+            <span class="hub-qb-text">System Health</span>
+        </a>
+        <a href="{{ url_for('welcome') }}" class="hub-quick-btn">
+            <span class="hub-qb-icon">📖</span>
+            <span class="hub-qb-text">Getting Started</span>
+        </a>
+        <button type="button" class="hub-quick-btn" onclick="document.getElementById('aboutModal').style.display='flex'">
+            <span class="hub-qb-icon">ℹ️</span>
+            <span class="hub-qb-text">About & Help</span>
+        </button>
+    </div>
+</section>
+
+<footer class="hub-footer">
+    <div class="hub-footer-inner">
+        <p>Honeywell Inc. · HBT Intrusion · Owner: Ranjay Kumar Shandilya</p>
+        <p class="hub-footer-muted">Eagle Engineering Toolkit v1.2 · Built with Flask + Plotly + Paramiko</p>
+    </div>
+</footer>
+
+<script>
+/* ── Particle Background ── */
+(function () {
+    var canvas = document.getElementById('hub-particles');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    var particles = [];
+    var PARTICLE_COUNT = 50;
+
+    function resize () {
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    for (var i = 0; i < PARTICLE_COUNT; i++) {
+        particles.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            r: Math.random() * 2 + 0.5,
+            dx: (Math.random() - 0.5) * 0.4,
+            dy: (Math.random() - 0.5) * 0.4,
+            o: Math.random() * 0.3 + 0.1
+        });
+    }
+
+    function draw () {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        var accent = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#5b7cfa';
+        for (var i = 0; i < particles.length; i++) {
+            var p = particles[i];
+            p.x += p.dx; p.y += p.dy;
+            if (p.x < 0 || p.x > canvas.width) p.dx *= -1;
+            if (p.y < 0 || p.y > canvas.height) p.dy *= -1;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fillStyle = accent;
+            ctx.globalAlpha = p.o;
+            ctx.fill();
+            // Draw lines between nearby particles
+            for (var j = i + 1; j < particles.length; j++) {
+                var q = particles[j];
+                var dist = Math.hypot(p.x - q.x, p.y - q.y);
+                if (dist < 120) {
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(q.x, q.y);
+                    ctx.strokeStyle = accent;
+                    ctx.globalAlpha = (1 - dist / 120) * 0.12;
+                    ctx.lineWidth = 0.5;
+                    ctx.stroke();
+                }
+            }
+        }
+        ctx.globalAlpha = 1;
+        requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+
+    /* ── Card Tilt Effect ── */
+    document.querySelectorAll('[data-tilt]').forEach(function (card) {
+        card.addEventListener('mousemove', function (e) {
+            var rect = card.getBoundingClientRect();
+            var x = e.clientX - rect.left;
+            var y = e.clientY - rect.top;
+            var cx = rect.width / 2;
+            var cy = rect.height / 2;
+            var rotateX = ((y - cy) / cy) * -6;
+            var rotateY = ((x - cx) / cx) * 6;
+            card.style.transform = 'perspective(800px) rotateX(' + rotateX + 'deg) rotateY(' + rotateY + 'deg) translateZ(10px)';
+
+            var glow = card.querySelector('.hub-card-glow');
+            if (glow) {
+                glow.style.background = 'radial-gradient(circle at ' + x + 'px ' + y + 'px, rgba(91,124,250,0.15) 0%, transparent 70%)';
+            }
+        });
+        card.addEventListener('mouseleave', function () {
+            card.style.transform = '';
+            var glow = card.querySelector('.hub-card-glow');
+            if (glow) glow.style.background = '';
+        });
+    });
+
+    /* ── Count-up animation for stats ── */
+    document.querySelectorAll('.hub-stat-value').forEach(function (el) {
+        var text = el.textContent;
+        var num = parseInt(text, 10);
+        if (isNaN(num) || num === 0) return;
+        var cur = 0;
+        var step = Math.max(1, Math.floor(num / 30));
+        var interval = setInterval(function () {
+            cur += step;
+            if (cur >= num) { cur = num; clearInterval(interval); }
+            el.textContent = cur;
+        }, 30);
+    });
+})();
+</script>
+{% endblock %}
