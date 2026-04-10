@@ -132,6 +132,7 @@ echo Building standalone executable...
     --hidden-import=plotly.graph_objects ^
     --hidden-import=plotly.express ^
     --hidden-import=plotly.subplots ^
+    --hidden-import=waitress ^
     app.py
 
 if errorlevel 1 (
@@ -148,10 +149,30 @@ if not exist "dist\DataAnalysisViewer\DataAnalysisViewer.exe" (
     exit /b 1
 )
 
+if exist "Run-Server.bat" (
+    copy /y "Run-Server.bat" "dist\DataAnalysisViewer\Run-Server.bat" >nul
+)
+if exist "TEAM_SHARE_INSTRUCTIONS.txt" (
+    copy /y "TEAM_SHARE_INSTRUCTIONS.txt" "dist\DataAnalysisViewer\TEAM_SHARE_INSTRUCTIONS.txt" >nul
+)
+
+:: ── 10. Package portable ZIP ───────────────────────────────────────────────
+if not exist "dist-installer" mkdir "dist-installer"
+
+echo Packaging portable ZIP...
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+    "Compress-Archive -Path 'dist\DataAnalysisViewer' -DestinationPath 'dist-installer\DataAnalysisViewer-Portable.zip' -Force"
+if errorlevel 1 (
+    echo [ERROR] Failed to create portable ZIP.
+    pause
+    exit /b 1
+)
+
 echo.
 echo ================================================
 echo  Build complete!
 echo  EXE: dist\DataAnalysisViewer\DataAnalysisViewer.exe
+echo  ZIP: dist-installer\DataAnalysisViewer-Portable.zip
 echo ================================================
 echo.
 pause

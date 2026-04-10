@@ -1,0 +1,841 @@
+{% extends "base.html" %}
+
+{% block content %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+    .malloc-track-hero {
+        margin-bottom: 20px;
+    }
+
+    .malloc-track-upload-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 16px;
+        margin-bottom: 16px;
+    }
+
+    .malloc-track-notes {
+        margin: 0;
+        padding-left: 18px;
+        color: var(--text-secondary);
+        line-height: 1.55;
+        font-size: 13px;
+    }
+
+    .malloc-track-status-grid {
+        margin-top: 18px;
+    }
+
+    .malloc-track-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+    }
+
+    .malloc-track-export-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .malloc-track-tabs {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .malloc-track-tab {
+        border: 1px solid rgba(91, 124, 250, 0.18);
+        background: rgba(91, 124, 250, 0.08);
+        color: var(--text-main);
+        padding: 9px 14px;
+        border-radius: 999px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .malloc-track-tab.is-active {
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        color: #fff;
+        border-color: transparent;
+        box-shadow: 0 8px 20px rgba(91, 124, 250, 0.24);
+    }
+
+    .malloc-track-pane {
+        display: none;
+    }
+
+    .malloc-track-pane.is-active {
+        display: block;
+    }
+
+    .malloc-track-warning-list,
+    .malloc-track-empty-list {
+        margin: 0;
+        padding-left: 18px;
+        line-height: 1.55;
+        color: var(--text-secondary);
+    }
+
+    .malloc-track-chart-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 18px;
+    }
+
+    .malloc-track-chart-card {
+        padding: 18px;
+    }
+
+    .malloc-track-chart-card h3,
+    .malloc-track-table-card h3,
+    .malloc-track-raw-card h3,
+    .malloc-track-backtrace-card h3,
+    .malloc-track-suspect-card h3 {
+        margin: 0 0 8px;
+        color: var(--text-main);
+    }
+
+    .malloc-track-chart-card p,
+    .malloc-track-table-card p,
+    .malloc-track-raw-card p,
+    .malloc-track-backtrace-card p,
+    .malloc-track-suspect-card p {
+        margin: 0 0 12px;
+        color: var(--text-secondary);
+        line-height: 1.5;
+        font-size: 13px;
+    }
+
+    .malloc-track-chart {
+        min-height: 300px;
+    }
+
+    .malloc-track-table-card,
+    .malloc-track-backtrace-card,
+    .malloc-track-raw-card,
+    .malloc-track-suspect-card {
+        padding: 18px;
+        margin-top: 18px;
+    }
+
+    .malloc-track-suspect-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 14px;
+        margin-top: 14px;
+    }
+
+    .malloc-track-suspect-metric {
+        border: 1px solid rgba(91, 124, 250, 0.16);
+        border-radius: 14px;
+        padding: 14px;
+        background: rgba(255, 255, 255, 0.55);
+    }
+
+    body.dark-mode .malloc-track-suspect-metric {
+        background: rgba(10, 18, 32, 0.42);
+    }
+
+    .malloc-track-suspect-metric-label {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-secondary);
+        margin-bottom: 6px;
+        font-weight: 700;
+    }
+
+    .malloc-track-suspect-metric-value {
+        color: var(--text-main);
+        font-weight: 700;
+        line-height: 1.45;
+        word-break: break-word;
+    }
+
+    .malloc-track-suspect-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        background: rgba(37, 99, 235, 0.12);
+        color: #1d4ed8;
+        font-size: 12px;
+        font-weight: 800;
+        margin-bottom: 8px;
+    }
+
+    .malloc-track-callgraph-note {
+        color: var(--text-secondary);
+        font-size: 13px;
+        line-height: 1.5;
+        padding: 12px 0 4px;
+    }
+
+    .malloc-track-frame-suspect {
+        color: #b45309;
+        font-weight: 800;
+    }
+
+    .malloc-track-scroll {
+        overflow-x: auto;
+    }
+
+    .malloc-track-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+    }
+
+    .malloc-track-status-leak {
+        background: rgba(218, 54, 51, 0.14);
+        color: #c62828;
+    }
+
+    .malloc-track-status-suspect {
+        background: rgba(245, 158, 11, 0.16);
+        color: #b45309;
+    }
+
+    .malloc-track-status-growing {
+        background: rgba(59, 130, 246, 0.14);
+        color: #1d4ed8;
+    }
+
+    .malloc-track-status-baseline,
+    .malloc-track-status-ok {
+        background: rgba(16, 185, 129, 0.14);
+        color: #047857;
+    }
+
+    .malloc-track-details {
+        border: 1px solid rgba(91, 124, 250, 0.16);
+        border-radius: 16px;
+        padding: 14px 16px;
+        margin-top: 12px;
+        background: rgba(255, 255, 255, 0.45);
+    }
+
+    body.dark-mode .malloc-track-details {
+        background: rgba(10, 18, 32, 0.45);
+    }
+
+    .malloc-track-details summary {
+        cursor: pointer;
+        font-weight: 700;
+        color: var(--text-main);
+    }
+
+    .malloc-track-details-meta {
+        color: var(--text-secondary);
+        font-size: 12px;
+        margin-top: 6px;
+    }
+
+    .malloc-track-frames {
+        margin: 12px 0 0;
+        padding-left: 18px;
+        font-family: Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--text-main);
+    }
+
+    .malloc-track-raw {
+        margin: 12px 0 0;
+        padding: 16px;
+        border-radius: 14px;
+        background: rgba(15, 23, 42, 0.92);
+        color: #dbe7ff;
+        overflow-x: auto;
+        font-family: Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    .malloc-track-inline-meta {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+        color: var(--text-secondary);
+        font-size: 12px;
+    }
+
+    .malloc-track-empty-state {
+        padding: 24px;
+    }
+
+    @media (max-width: 900px) {
+        .malloc-track-toolbar {
+            align-items: stretch;
+        }
+    }
+</style>
+
+<section class="hero-panel glass-card malloc-track-hero">
+    <div class="hero-content">
+        <div class="panel-hero-kicker">Leak Visualization</div>
+        <h2>Malloc Track Analysis</h2>
+        <p>Upload malloc_track artifacts, inspect leak signatures natively inside the Data Analysis Viewer, and optionally resolve Eagle_Main addresses when symbols are available on the host.</p>
+        <div class="hero-badges">
+            <span class="hero-badge">ZIP Or File Upload</span>
+            <span class="hero-badge">Plotly Trends</span>
+            <span class="hero-badge">Optional Symbol Resolution</span>
+        </div>
+    </div>
+    <div class="monitor-hero-actions">
+        <a href="{{ url_for('index') }}" class="analytics-button">Back to Home</a>
+    </div>
+</section>
+
+{% if message_text %}
+<div class="monitor-message monitor-message-{{ message_level or 'info' }}">{{ message_text }}</div>
+{% endif %}
+
+<section class="data-loader-form glass-card">
+    <div class="form-header">
+        <h3>Upload Artifacts</h3>
+        <p class="form-subtext">Use a ZIP bundle from a malloc_track run, or upload the raw malloc_track text files directly. Add Eagle_Main_unstripped if you want address-to-source resolution on the app host.</p>
+    </div>
+    <form method="post" action="{{ url_for('analyze_malloc_track') }}" enctype="multipart/form-data" class="panel-monitor-form">
+        <div class="malloc-track-upload-grid">
+            <div class="google-field-group">
+                <label for="artifact_archive">ZIP Bundle</label>
+                <input id="artifact_archive" type="file" name="artifact_archive" accept=".zip">
+            </div>
+            <div class="google-field-group">
+                <label for="artifact_files">Raw malloc_track Files</label>
+                <input id="artifact_files" type="file" name="artifact_files" multiple accept=".txt">
+            </div>
+            <div class="google-field-group">
+                <label for="symbol_binary">Optional Eagle_Main_unstripped</label>
+                <input id="symbol_binary" type="file" name="symbol_binary">
+            </div>
+        </div>
+        <div class="google-field-group">
+            <div class="field-hint">Expected filenames: malloc_track_log.txt, malloc_track_dump.txt, malloc_track_summary.txt, malloc_track_btrace.txt, malloc_track_maps.txt, malloc_track_target_bt.txt.</div>
+        </div>
+        <div class="panel-monitor-actions">
+            <button type="submit" class="primary-button load-data-btn">Analyze Artifacts</button>
+        </div>
+    </form>
+    <ol class="malloc-track-notes">
+        <li>ZIP upload is the preferred path because it keeps the run artifacts together.</li>
+        <li>The page still works without symbols; unresolved addresses remain visible and sortable.</li>
+        <li>When malloc_track_maps.txt is missing, PIE-aware address resolution is limited and module offsets may be approximate.</li>
+    </ol>
+</section>
+
+{% if active_token and run_payload %}
+<section class="glass-card malloc-track-status-grid">
+    <div class="panel-status-header">
+        <div>
+            <h3>Run Summary</h3>
+            <p class="chart-description">Current view token: {{ active_token }}</p>
+        </div>
+    </div>
+    <section class="metrics-grid panel-monitor-status-grid">
+        <div class="metric-card">
+            <div class="metric-label">Verdict</div>
+            <div class="metric-value metric-value-small">{{ run_payload.get('analysis', {}).get('verdict') or 'Pending' }}</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Snapshots</div>
+            <div class="metric-value metric-value-small">{{ run_payload.get('analysis', {}).get('snapshot_count', 0) }}</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Latest VmData</div>
+            <div class="metric-value metric-value-small">{{ "{:,}".format(run_payload.get('analysis', {}).get('latest_vmdata_kb', 0) or 0) }} KB</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">VmData Slope</div>
+            <div class="metric-value metric-value-small">{{ run_payload.get('analysis', {}).get('vmdata_slope_kb_per_min', 'n/a') }} KB/min</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Backtrace Samples</div>
+            <div class="metric-value metric-value-small">{{ run_payload.get('analysis', {}).get('backtrace_sample_count', 0) }}</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Resolved Symbols</div>
+            <div class="metric-value metric-value-small">{{ run_payload.get('resolution', {}).get('resolved_count', 0) }}/{{ run_payload.get('resolution', {}).get('address_count', 0) }}</div>
+        </div>
+    </section>
+    <div class="malloc-track-inline-meta">
+        <span>Latest health: <strong>{{ run_payload.get('analysis', {}).get('latest_health') or 'n/a' }}</strong></span>
+        <span>Maps entries: <strong>{{ run_payload.get('maps', {}).get('entry_count', 0) }}</strong></span>
+        {% if run_payload.get('uploaded_binary_name') %}
+        <span>Symbol binary: <strong>{{ run_payload.get('uploaded_binary_name') }}</strong></span>
+        {% endif %}
+        {% if run_payload.get('resolution', {}).get('method') %}
+        <span>Resolution method: <strong>{{ run_payload.get('resolution', {}).get('method') }}</strong></span>
+        {% endif %}
+        {% if run_payload.get('resolution', {}).get('fallback_note') %}
+        <span>Fallback note: <strong>{{ run_payload.get('resolution', {}).get('fallback_note') }}</strong></span>
+        {% endif %}
+        {% if run_payload.get('resolution', {}).get('error') %}
+        <span>Resolution note: <strong>{{ run_payload.get('resolution', {}).get('error') }}</strong></span>
+        {% endif %}
+    </div>
+    {% if run_payload.get('warnings') %}
+    <div class="monitor-message monitor-message-warn" style="margin-top:16px;">
+        <ul class="malloc-track-warning-list">
+            {% for warning in run_payload.get('warnings', []) %}
+            <li>{{ warning }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+</section>
+
+<section class="glass-card" style="margin-top: 18px; padding: 18px;">
+    <div class="malloc-track-toolbar">
+        <div class="malloc-track-tabs" id="malloc-track-tabs">
+            <button type="button" class="malloc-track-tab is-active" data-target="overview">Overview</button>
+            <button type="button" class="malloc-track-tab" data-target="callers">Callers</button>
+            <button type="button" class="malloc-track-tab" data-target="backtraces">Backtraces</button>
+            <button type="button" class="malloc-track-tab" data-target="raw">Raw Logs</button>
+        </div>
+        <div class="malloc-track-export-actions">
+            <a href="{{ url_for('export_malloc_track_run', token=active_token, format='zip') }}" class="analytics-button">Download ZIP</a>
+            <a href="{{ url_for('export_malloc_track_run', token=active_token, format='csv') }}" class="analytics-button">CSV</a>
+            <a href="{{ url_for('export_malloc_track_run', token=active_token, format='json') }}" class="analytics-button">JSON</a>
+        </div>
+    </div>
+
+    <div class="malloc-track-pane is-active" data-pane="overview">
+        <div class="malloc-track-chart-grid">
+            <div class="glass-card malloc-track-chart-card">
+                <h3>VmData Trend</h3>
+                <p>X-axis is snapshot number. Y-axis is VmData in KB from malloc_track snapshots.</p>
+                <div id="malloc-track-vmdata-chart" class="malloc-track-chart"></div>
+            </div>
+            <div class="glass-card malloc-track-chart-card">
+                <h3>Allocation Progress</h3>
+                <p>Tracks total allocations, total frees, and live pointer count across the run.</p>
+                <div id="malloc-track-alloc-chart" class="malloc-track-chart"></div>
+            </div>
+            <div class="glass-card malloc-track-chart-card" style="grid-column: 1 / -1;">
+                <h3>Top Caller Trend</h3>
+                <p>Top callers are ranked by maximum live bytes across the uploaded snapshot history.</p>
+                <div id="malloc-track-caller-trend-chart" class="malloc-track-chart"></div>
+            </div>
+        </div>
+
+        {% set suspect = run_payload.get('analysis', {}).get('primary_suspect', {}) %}
+        {% if suspect %}
+        <div class="glass-card malloc-track-suspect-card">
+            <h3>Suspect Details</h3>
+            <p>Highest-growth caller from the latest snapshot, with any matching stack contexts found in the uploaded backtrace samples.</p>
+            <div class="malloc-track-suspect-tag">Primary suspect</div>
+            <div class="malloc-track-suspect-grid">
+                <div class="malloc-track-suspect-metric">
+                    <div class="malloc-track-suspect-metric-label">Resolved Caller</div>
+                    <div class="malloc-track-suspect-metric-value">{{ suspect.get('symbol') }}</div>
+                </div>
+                <div class="malloc-track-suspect-metric">
+                    <div class="malloc-track-suspect-metric-label">Runtime Address</div>
+                    <div class="malloc-track-suspect-metric-value">{{ suspect.get('address') }}</div>
+                </div>
+                <div class="malloc-track-suspect-metric">
+                    <div class="malloc-track-suspect-metric-label">Binary Offset</div>
+                    <div class="malloc-track-suspect-metric-value">{{ suspect.get('module') }}{% if suspect.get('module_offset_hex') %}+{{ suspect.get('module_offset_hex') }}{% endif %}</div>
+                </div>
+                <div class="malloc-track-suspect-metric">
+                    <div class="malloc-track-suspect-metric-label">Growth</div>
+                    <div class="malloc-track-suspect-metric-value">{{ "{:,}".format(((suspect.get('delta_live_bytes') or 0) // 1024)) }} KB</div>
+                </div>
+                <div class="malloc-track-suspect-metric">
+                    <div class="malloc-track-suspect-metric-label">Live Size</div>
+                    <div class="malloc-track-suspect-metric-value">{{ "{:,}".format(((suspect.get('live_bytes') or 0) // 1024)) }} KB</div>
+                </div>
+                <div class="malloc-track-suspect-metric">
+                    <div class="malloc-track-suspect-metric-label">Matching Stacks</div>
+                    <div class="malloc-track-suspect-metric-value">
+                        caller hits {{ suspect.get('exact_sample_matches', 0) + suspect.get('exact_target_matches', 0) }}<br>
+                        frame hits {{ suspect.get('frame_sample_matches', 0) + suspect.get('frame_target_matches', 0) }}
+                    </div>
+                </div>
+            </div>
+            {% if suspect.get('source_location') %}
+            <div class="malloc-track-inline-meta"><span>Source location: <strong>{{ suspect.get('source_location') }}</strong></span></div>
+            {% endif %}
+            <div class="malloc-track-inline-meta"><span>Target rerun hint: <strong>{{ suspect.get('recommended_target_env') }}</strong></span></div>
+
+            {% if suspect.get('stack_examples') %}
+                {% for example in suspect.get('stack_examples', []) %}
+                <details class="malloc-track-details" {% if loop.first %}open{% endif %}>
+                    <summary>{{ example.get('source_label') }} stack | {{ example.get('match_kind') }} match | caller {{ example.get('caller_symbol') }}</summary>
+                    <div class="malloc-track-details-meta">
+                        <span>{{ example.get('caller_address') }}</span>
+                        {% if example.get('sample_size_bytes') %}<span>{{ "{:,}".format(example.get('sample_size_bytes', 0)) }} bytes</span>{% endif %}
+                    </div>
+                    <ol class="malloc-track-frames">
+                        {% for frame in example.get('frames', []) %}
+                        <li class="{% if frame.get('is_suspect') %}malloc-track-frame-suspect{% endif %}">
+                            {{ frame.get('address') }}
+                            {% if frame.get('module') %} | {{ frame.get('module') }}{% if frame.get('module_offset_hex') %}+{{ frame.get('module_offset_hex') }}{% endif %}{% endif %}
+                            {% if frame.get('symbol') and frame.get('symbol') != frame.get('address') %} | {{ frame.get('symbol') }}{% endif %}
+                            {% if frame.get('source_location') %} | {{ frame.get('source_location') }}{% endif %}
+                        </li>
+                        {% endfor %}
+                    </ol>
+                </details>
+                {% endfor %}
+            {% else %}
+            <div class="malloc-track-callgraph-note">No sampled stack matched this caller directly in the uploaded backtraces. Use the target rerun hint above to capture a focused trace for this suspect.</div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="glass-card malloc-track-table-card">
+            <h3>Top Growth Callers</h3>
+            <p>These are the strongest current leak candidates from the latest snapshot.</p>
+            <div class="malloc-track-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Caller</th>
+                            <th>Module</th>
+                            <th>Live Size</th>
+                            <th>Delta Size</th>
+                            <th>Live Count</th>
+                            <th>Free %</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for caller in run_payload.get('analysis', {}).get('top_growth_callers', [])[:12] %}
+                        <tr>
+                            <td>
+                                <strong>{{ caller.get('symbol') }}</strong><br>
+                                <span class="field-hint">{{ caller.get('address') }}</span>
+                                {% if caller.get('module_offset_hex') %}<br><span class="field-hint">offset {{ caller.get('module_offset_hex') }}</span>{% endif %}
+                                {% if caller.get('source_location') %}<br><span class="field-hint">{{ caller.get('source_location') }}</span>{% endif %}
+                            </td>
+                            <td>{{ caller.get('module') }}{% if caller.get('module_offset_hex') %}+{{ caller.get('module_offset_hex') }}{% endif %}</td>
+                            <td>{{ "{:,}".format(((caller.get('live_bytes') or 0) // 1024)) }} KB</td>
+                            <td>{{ "{:,}".format(((caller.get('delta_live_bytes') or 0) // 1024)) }} KB</td>
+                            <td>{{ "{:,}".format(caller.get('live_count', 0) or 0) }}</td>
+                            <td>{{ caller.get('free_pct', 0) }}%</td>
+                            <td><span class="malloc-track-status-pill malloc-track-status-{{ caller.get('status') or 'ok' }}">{{ caller.get('status_label') or caller.get('status') }}</span></td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="7">No caller growth data is available for this run.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="malloc-track-pane" data-pane="callers">
+        <div class="glass-card malloc-track-table-card" style="margin-top: 0;">
+            <h3>Latest Snapshot Caller Table</h3>
+            <p>Latest caller state from the uploaded run. Use the toolbar downloads for flattened CSV history, the parsed JSON payload, or a ZIP bundle with raw artifacts.</p>
+            <div class="malloc-track-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Caller</th>
+                            <th>Module</th>
+                            <th>Live Count</th>
+                            <th>Delta Count</th>
+                            <th>Live Size</th>
+                            <th>Delta Size</th>
+                            <th>Allocs</th>
+                            <th>Frees</th>
+                            <th>Free %</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for caller in run_payload.get('latest', {}).get('callers', []) %}
+                        <tr>
+                            <td>{{ caller.get('rank') }}</td>
+                            <td>
+                                <strong>{{ caller.get('symbol') }}</strong><br>
+                                <span class="field-hint">{{ caller.get('address') }}</span>
+                                {% if caller.get('module_offset_hex') %}<br><span class="field-hint">offset {{ caller.get('module_offset_hex') }}</span>{% endif %}
+                                {% if caller.get('source_location') %}<br><span class="field-hint">{{ caller.get('source_location') }}</span>{% endif %}
+                            </td>
+                            <td>{{ caller.get('module') }}{% if caller.get('module_offset_hex') %}+{{ caller.get('module_offset_hex') }}{% endif %}</td>
+                            <td>{{ "{:,}".format(caller.get('live_count', 0) or 0) }}</td>
+                            <td>{{ caller.get('delta_count', 'n/a') }}</td>
+                            <td>{{ "{:,}".format(((caller.get('live_bytes') or 0) // 1024)) }} KB</td>
+                            <td>
+                                {% if caller.get('delta_live_bytes') is not none %}
+                                    {{ "{:,}".format(((caller.get('delta_live_bytes') or 0) // 1024)) }} KB
+                                {% else %}
+                                    n/a
+                                {% endif %}
+                            </td>
+                            <td>{{ "{:,}".format(caller.get('alloc_count', 0) or 0) }}</td>
+                            <td>{{ "{:,}".format(caller.get('free_count', 0) or 0) }}</td>
+                            <td>{{ caller.get('free_pct', 0) }}%</td>
+                            <td><span class="malloc-track-status-pill malloc-track-status-{{ caller.get('status') or 'ok' }}">{{ caller.get('status_label') or caller.get('status') }}</span></td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="11">No caller rows were parsed from the uploaded artifacts.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="malloc-track-pane" data-pane="backtraces">
+        <div class="glass-card malloc-track-backtrace-card" style="margin-top: 0;">
+            <h3>Sampled Call Graph</h3>
+            <p>Aggregated caller-to-callee flow built from sampled backtraces. Wider links indicate more observed stack transitions.</p>
+            {% if run_payload.get('chart_data', {}).get('sample_call_graph', {}).get('node_labels') %}
+            <div id="malloc-track-sample-callgraph" class="malloc-track-chart"></div>
+            {% else %}
+            <div class="malloc-track-callgraph-note">No sampled call graph could be generated from the uploaded backtrace data.</div>
+            {% endif %}
+        </div>
+
+        <div class="glass-card malloc-track-backtrace-card">
+            <h3>Targeted Call Graph</h3>
+            <p>Focused caller-to-callee flow built from targeted backtraces when you rerun malloc_track with MALLOC_TRACK_TARGET set.</p>
+            {% if run_payload.get('chart_data', {}).get('target_call_graph', {}).get('node_labels') %}
+            <div id="malloc-track-target-callgraph" class="malloc-track-chart"></div>
+            {% else %}
+            <div class="malloc-track-callgraph-note">No targeted call graph is available yet. Upload malloc_track_target_bt.txt from a targeted run to populate this view.</div>
+            {% endif %}
+        </div>
+
+        <div class="glass-card malloc-track-backtrace-card">
+            <h3>Sampled Backtraces</h3>
+            <p>Each entry shows the first captured stack sample for a caller, grouped by the number of matching samples.</p>
+            {% for group in run_payload.get('backtraces', {}).get('groups', [])[:20] %}
+            <details class="malloc-track-details">
+                <summary>{{ group.get('symbol') }} | {{ group.get('sample_count') }} sample(s)</summary>
+                <div class="malloc-track-details-meta">
+                    <span>{{ group.get('address') }}</span>
+                    {% if group.get('source_location') %}<span>{{ group.get('source_location') }}</span>{% endif %}
+                    {% if group.get('module') %}<span>{{ group.get('module') }}{% if group.get('module_offset_hex') %}+{{ group.get('module_offset_hex') }}{% endif %}</span>{% endif %}
+                </div>
+                <ol class="malloc-track-frames">
+                    {% for frame in group.get('frames', []) %}
+                    <li>
+                        {{ frame.get('address') }}
+                        {% if frame.get('module') %} | {{ frame.get('module') }}{% if frame.get('module_offset_hex') %}+{{ frame.get('module_offset_hex') }}{% endif %}{% endif %}
+                        {% if frame.get('symbol') and frame.get('symbol') != frame.get('address') %} | {{ frame.get('symbol') }}{% endif %}
+                        {% if frame.get('source_location') %} | {{ frame.get('source_location') }}{% endif %}
+                    </li>
+                    {% endfor %}
+                </ol>
+            </details>
+            {% else %}
+            <div class="malloc-track-empty-state">
+                <ul class="malloc-track-empty-list">
+                    <li>No sampled backtrace groups were available in this upload.</li>
+                    <li>Add malloc_track_btrace.txt to inspect captured call stacks.</li>
+                </ul>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="glass-card malloc-track-backtrace-card">
+            <h3>Targeted Backtraces</h3>
+            <p>Targeted groups come from malloc_track_target_bt.txt and are useful after you choose a suspect caller for deeper tracing.</p>
+            {% for group in run_payload.get('backtraces', {}).get('target_groups', [])[:20] %}
+            <details class="malloc-track-details">
+                <summary>{{ group.get('symbol') }} | {{ group.get('sample_count') }} targeted sample(s)</summary>
+                <div class="malloc-track-details-meta">
+                    <span>{{ group.get('address') }}</span>
+                    {% if group.get('source_location') %}<span>{{ group.get('source_location') }}</span>{% endif %}
+                </div>
+                <ol class="malloc-track-frames">
+                    {% for frame in group.get('frames', []) %}
+                    <li>
+                        {{ frame.get('address') }}
+                        {% if frame.get('module') %} | {{ frame.get('module') }}{% if frame.get('module_offset_hex') %}+{{ frame.get('module_offset_hex') }}{% endif %}{% endif %}
+                        {% if frame.get('symbol') and frame.get('symbol') != frame.get('address') %} | {{ frame.get('symbol') }}{% endif %}
+                        {% if frame.get('source_location') %} | {{ frame.get('source_location') }}{% endif %}
+                    </li>
+                    {% endfor %}
+                </ol>
+            </details>
+            {% else %}
+            <div class="malloc-track-empty-state">
+                <ul class="malloc-track-empty-list">
+                    <li>No targeted backtrace groups were available in this upload.</li>
+                    <li>Add malloc_track_target_bt.txt when you rerun malloc_track in targeted mode.</li>
+                </ul>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="malloc-track-pane" data-pane="raw">
+        <div class="glass-card malloc-track-raw-card" style="margin-top: 0;">
+            <h3>Raw Artifacts</h3>
+            <p>These are the raw uploaded texts as parsed by the app. Use them to verify that the integrated view matches the original malloc_track outputs.</p>
+            {% for artifact_key, file_info in run_payload.get('artifact_info', {}).items() %}
+                {% if file_info.get('present') %}
+                <details class="malloc-track-details">
+                    <summary>{{ file_info.get('filename') }} | {{ "{:,}".format(file_info.get('size_bytes', 0) or 0) }} bytes</summary>
+                    <pre class="malloc-track-raw">{{ run_payload.get('raw_files', {}).get(artifact_key, '') }}</pre>
+                </details>
+                {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<script>
+    (function () {
+        const tabs = document.querySelectorAll('.malloc-track-tab');
+        const panes = document.querySelectorAll('.malloc-track-pane');
+        tabs.forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                const target = tab.getAttribute('data-target');
+                tabs.forEach(function (button) {
+                    button.classList.toggle('is-active', button === tab);
+                });
+                panes.forEach(function (pane) {
+                    pane.classList.toggle('is-active', pane.getAttribute('data-pane') === target);
+                });
+            });
+        });
+
+        const chartData = {{ run_payload.get('chart_data', {}) | tojson }};
+        const latestCallers = {{ run_payload.get('latest', {}).get('callers', [])[:12] | tojson }};
+        if (!chartData.snapshot_labels || !chartData.snapshot_labels.length) {
+            return;
+        }
+
+        function renderCallGraph(elementId, graphData) {
+            if (!graphData || !graphData.node_labels || !graphData.node_labels.length) {
+                return;
+            }
+            Plotly.newPlot(elementId, [{
+                type: 'sankey',
+                arrangement: 'snap',
+                node: {
+                    pad: 18,
+                    thickness: 18,
+                    line: {color: 'rgba(148, 163, 184, 0.35)', width: 0.5},
+                    label: graphData.node_labels,
+                    color: graphData.node_colors,
+                    customdata: graphData.node_full_labels,
+                    hovertemplate: '%{customdata}<extra></extra>'
+                },
+                link: {
+                    source: graphData.sources,
+                    target: graphData.targets,
+                    value: graphData.values,
+                    customdata: graphData.link_labels,
+                    hovertemplate: '%{customdata}<extra></extra>'
+                }
+            }], {
+                margin: {t: 12, r: 20, b: 12, l: 20},
+                font: {size: 12},
+                paper_bgcolor: 'transparent',
+                plot_bgcolor: 'transparent'
+            }, {responsive: true});
+        }
+
+        Plotly.newPlot('malloc-track-vmdata-chart', [
+            {
+                x: chartData.snapshot_labels,
+                y: chartData.vmdata_kb,
+                mode: 'lines+markers',
+                name: 'VmData (KB)',
+                line: {color: '#0f9d58', width: 3},
+                marker: {size: 8}
+            }
+        ], {
+            margin: {t: 16, r: 20, b: 50, l: 70},
+            xaxis: {title: 'Snapshot'},
+            yaxis: {title: 'VmData (KB)'},
+            paper_bgcolor: 'transparent',
+            plot_bgcolor: 'transparent'
+        }, {responsive: true});
+
+        Plotly.newPlot('malloc-track-alloc-chart', [
+            {
+                x: chartData.snapshot_labels,
+                y: chartData.total_allocs,
+                mode: 'lines+markers',
+                name: 'Allocs',
+                line: {color: '#2563eb', width: 2}
+            },
+            {
+                x: chartData.snapshot_labels,
+                y: chartData.total_frees,
+                mode: 'lines+markers',
+                name: 'Frees',
+                line: {color: '#7c3aed', width: 2}
+            },
+            {
+                x: chartData.snapshot_labels,
+                y: chartData.live_ptrs,
+                mode: 'lines+markers',
+                name: 'Live ptrs',
+                yaxis: 'y2',
+                line: {color: '#dc2626', width: 2, dash: 'dot'}
+            }
+        ], {
+            margin: {t: 16, r: 60, b: 50, l: 70},
+            xaxis: {title: 'Snapshot'},
+            yaxis: {title: 'Alloc / Free Count'},
+            yaxis2: {title: 'Live ptrs', overlaying: 'y', side: 'right'},
+            legend: {orientation: 'h'},
+            paper_bgcolor: 'transparent',
+            plot_bgcolor: 'transparent'
+        }, {responsive: true});
+
+        Plotly.newPlot('malloc-track-caller-trend-chart', chartData.caller_trends.map(function (series) {
+            return {
+                x: chartData.snapshot_labels,
+                y: series.values.map(function (value) { return Math.round((value || 0) / 1024); }),
+                mode: 'lines+markers',
+                name: series.label,
+                hovertemplate: '%{fullData.name}<br>%{y:,} KB<extra></extra>'
+            };
+        }), {
+            margin: {t: 16, r: 20, b: 50, l: 70},
+            xaxis: {title: 'Snapshot'},
+            yaxis: {title: 'Live Size (KB)'},
+            legend: {orientation: 'h'},
+            paper_bgcolor: 'transparent',
+            plot_bgcolor: 'transparent'
+        }, {responsive: true});
+
+        renderCallGraph('malloc-track-sample-callgraph', chartData.sample_call_graph || {});
+        renderCallGraph('malloc-track-target-callgraph', chartData.target_call_graph || {});
+    })();
+</script>
+{% else %}
+<section class="glass-card malloc-track-empty-state">
+    <h3 style="margin-top:0;">No Leak Run Loaded Yet</h3>
+    <p class="form-subtext">Upload a malloc_track ZIP bundle or the raw malloc_track text files to start integrated leak analysis inside the Data Analysis Viewer.</p>
+    <ul class="malloc-track-empty-list">
+        <li>Minimum input: malloc_track_log.txt or malloc_track_dump.txt.</li>
+        <li>Recommended input: add malloc_track_maps.txt and malloc_track_btrace.txt.</li>
+        <li>Optional: add Eagle_Main_unstripped for address-to-source resolution when addr2line is available on the host.</li>
+    </ul>
+</section>
+{% endif %}
+{% endblock %}

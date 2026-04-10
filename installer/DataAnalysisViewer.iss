@@ -39,6 +39,7 @@ Source: "..\dist\DataAnalysisViewer\*"; DestDir: "{app}"; Flags: ignoreversion r
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\{#MyAppName} (LAN Server)"; Filename: "{app}\Run-Server.bat"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]

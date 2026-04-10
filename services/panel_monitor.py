@@ -118,6 +118,87 @@ class PanelMonitorManager:
             "history": self._store.get_history(token, limit=None),
         }
 
+    def get_connection_config(self, token: str) -> dict[str, Any] | None:
+        with self._lock:
+            worker = self._workers.get(token)
+            if not worker:
+                return None
+            config = worker.get("config", {})
+        return {
+            "host": config.get("host", ""),
+            "username": config.get("username", ""),
+            "password": config.get("password", ""),
+            "poll_interval_sec": config.get("poll_interval_sec"),
+            "process_targets": config.get("process_targets", []),
+        }
+
+    def run_diagnostic_command(self, token: str, command: str, timeout_sec: int = 45) -> dict[str, Any]:
+        config = self.get_connection_config(token)
+        if not config:
+            raise ValueError("No active panel monitor session is available for diagnostics.")
+        if not (command or "").strip():
+            raise ValueError("Enter a Linux command to run.")
+
+        client = self._connect(config)
+        started = time.monotonic()
+        try:
+            remote_command = f"sh -lc {shlex.quote(command)}"
+            _, stdout, stderr = client.exec_command(remote_command, timeout=max(5, int(timeout_sec)))
+            exit_status = stdout.channel.recv_exit_status()
+            stdout_text = stdout.read().decode("utf-8", errors="replace")
+            stderr_text = stderr.read().decode("utf-8", errors="replace")
+            return {
+                "command": command,
+                "exit_status": exit_status,
+                "stdout": stdout_text,
+                "stderr": stderr_text,
+                "duration_sec": round(time.monotonic() - started, 2),
+                "ran_at": self._now_iso(),
+            }
+        finally:
+            client.close()
+
+    def collect_process_artifacts(self, token: str, processes: list[dict[str, Any]]) -> dict[str, Any]:
+        config = self.get_connection_config(token)
+        if not config:
+            raise ValueError("No active panel monitor session is available for export.")
+
+        process_index: dict[int, dict[str, Any]] = {}
+        for process in processes:
+            pid = self._safe_int(process.get("pid"))
+            if pid is None or pid in process_index:
+                continue
+            process_index[pid] = {
+                "pid": pid,
+                "command": str(process.get("command") or ""),
+                "args": str(process.get("args") or process.get("command") or ""),
+                "name": str(process.get("name") or process.get("command") or f"pid_{pid}"),
+            }
+
+        if not process_index:
+            return {
+                "host": config.get("host", ""),
+                "generated_at": self._now_iso(),
+                "process_artifacts": [],
+            }
+
+        client = self._connect(config)
+        try:
+            command = self._build_process_artifacts_command(process_index)
+            _, stdout, stderr = client.exec_command(command, timeout=180)
+            output = stdout.read().decode("utf-8", errors="replace")
+            error_output = stderr.read().decode("utf-8", errors="replace").strip()
+            if error_output:
+                raise RuntimeError(error_output)
+
+            return {
+                "host": config.get("host", ""),
+                "generated_at": self._now_iso(),
+                "process_artifacts": self._parse_process_artifacts_output(output, process_index),
+            }
+        finally:
+            client.close()
+
     def _run_session(self, token: str, config: dict[str, Any], stop_event: Event) -> None:
         client: paramiko.SSHClient | None = None
         previous_cpu_sample: tuple[int, int] | None = None
@@ -355,6 +436,30 @@ class PanelMonitorManager:
 
         return f"sh -lc {shlex.quote(chr(10).join(script_lines))}"
 
+    def _build_process_artifacts_command(self, process_index: dict[int, dict[str, Any]]) -> str:
+        script_lines = []
+        for pid in process_index:
+            script_lines.extend(
+                [
+                    f"printf '__ARTIFACT__|%s\\n' {shlex.quote(str(pid))}",
+                    f"if [ -d /proc/{pid} ]; then",
+                    f"  echo __STATUS_BEGIN__",
+                    f"  cat /proc/{pid}/status 2>/dev/null",
+                    f"  echo __STATUS_END__",
+                    f"  echo __MAPS_BEGIN__",
+                    f"  cat /proc/{pid}/maps 2>/dev/null",
+                    f"  echo __MAPS_END__",
+                    f"  echo __SMAPS_ROLLUP_BEGIN__",
+                    f"  cat /proc/{pid}/smaps_rollup 2>/dev/null",
+                    f"  echo __SMAPS_ROLLUP_END__",
+                    "else",
+                    "  echo __ERROR__|Process no longer exists",
+                    "fi",
+                    "echo __ARTIFACT_END__",
+                ]
+            )
+        return f"sh -lc {shlex.quote(chr(10).join(script_lines))}"
+
     def _parse_snapshot_output(self, output: str) -> dict[str, Any]:
         parsed: dict[str, Any] = {
             "meminfo": {},
@@ -413,6 +518,71 @@ class PanelMonitorManager:
                 parsed["processes"][current_process_name].append(line)
 
         return parsed
+
+    def _parse_process_artifacts_output(
+        self,
+        output: str,
+        process_index: dict[int, dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        artifacts: list[dict[str, Any]] = []
+        current: dict[str, Any] | None = None
+        section = ""
+
+        for raw_line in output.splitlines():
+            line = raw_line.rstrip("\n")
+            if line.startswith("__ARTIFACT__|"):
+                pid = self._safe_int(line.split("|", 1)[1])
+                base = process_index.get(pid or -1, {})
+                current = {
+                    "pid": pid,
+                    "name": base.get("name", f"pid_{pid}"),
+                    "command": base.get("command", ""),
+                    "args": base.get("args", ""),
+                    "status_text": "",
+                    "maps_text": "",
+                    "smaps_rollup_text": "",
+                    "error": "",
+                }
+                section = ""
+                continue
+            if line == "__ARTIFACT_END__":
+                if current is not None:
+                    artifacts.append(current)
+                current = None
+                section = ""
+                continue
+            if current is None:
+                continue
+            if line == "__STATUS_BEGIN__":
+                section = "status"
+                continue
+            if line == "__STATUS_END__":
+                section = ""
+                continue
+            if line == "__MAPS_BEGIN__":
+                section = "maps"
+                continue
+            if line == "__MAPS_END__":
+                section = ""
+                continue
+            if line == "__SMAPS_ROLLUP_BEGIN__":
+                section = "smaps_rollup"
+                continue
+            if line == "__SMAPS_ROLLUP_END__":
+                section = ""
+                continue
+            if line.startswith("__ERROR__|"):
+                current["error"] = line.split("|", 1)[1]
+                continue
+
+            if section == "status":
+                current["status_text"] += f"{line}\n"
+            elif section == "maps":
+                current["maps_text"] += f"{line}\n"
+            elif section == "smaps_rollup":
+                current["smaps_rollup_text"] += f"{line}\n"
+
+        return artifacts
 
     def _parse_process_sections(self, process_sections: dict[str, list[str]]) -> dict[str, dict[str, Any]]:
         parsed_processes: dict[str, dict[str, Any]] = {}

@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="hero-panel glass-card welcome-hero">
+    <div class="hero-content">
+        <div class="panel-hero-kicker">Hosted Server Settings</div>
+        <h2>Configure LAN Access</h2>
+        <p>Set the host, port, and Waitress worker count used by the LAN launcher and the in-app hosted server action.</p>
+        <div class="hero-badges">
+            <span class="hero-badge">Waitress</span>
+            <span class="hero-badge">LAN Access</span>
+            <span class="hero-badge">Persistent Settings</span>
+        </div>
+    </div>
+    <div class="monitor-hero-actions">
+        <a href="{{ url_for('index') }}" class="analytics-button">Back to Home</a>
+    </div>
+</section>
+
+{% if message_text %}
+<div class="monitor-message monitor-message-success">{{ message_text }}</div>
+{% endif %}
+{% if error_message %}
+<div class="monitor-message monitor-message-error">{{ error_message }}</div>
+{% endif %}
+
+<section class="welcome-grid">
+    <article class="welcome-card glass-card">
+        <h3>Server Configuration</h3>
+        <form method="post" class="server-settings-form">
+            <div class="google-field-group">
+                <label for="host">Bind Host</label>
+                <input id="host" name="host" type="text" value="{{ settings.host }}" placeholder="0.0.0.0">
+                <small class="field-hint">Use <strong>0.0.0.0</strong> for LAN access. Use <strong>127.0.0.1</strong> for local-only hosting.</small>
+            </div>
+            <div class="server-settings-grid">
+                <div class="google-field-group">
+                    <label for="port">Port</label>
+                    <input id="port" name="port" type="number" min="1" max="65535" value="{{ settings.port }}">
+                </div>
+                <div class="google-field-group">
+                    <label for="threads">Waitress Threads</label>
+                    <input id="threads" name="threads" type="number" min="1" max="64" value="{{ settings.threads }}">
+                </div>
+            </div>
+            <label class="api-checkbox-row server-settings-checkbox">
+                <input name="open_browser" type="checkbox" {% if settings.open_browser == '1' %}checked{% endif %}>
+                <span>Open browser automatically when hosted server starts</span>
+            </label>
+            <div class="welcome-actions">
+                <button type="submit" class="primary-button load-data-btn">Save Settings</button>
+                <a href="{{ url_for('index') }}" class="ghost-button panel-link-button">Cancel</a>
+            </div>
+        </form>
+    </article>
+
+    <article class="welcome-card glass-card">
+        <h3>Preview Access URLs</h3>
+        <p>These are the URLs the hosted server will expose using the saved settings.</p>
+        <div class="server-access-links server-settings-preview-links">
+            {% for url in preview_urls %}
+            <button type="button" class="server-link-chip copy-access-link" data-copy-text="{{ url }}">{{ url }}</button>
+            {% endfor %}
+        </div>
+        <p class="server-access-hint">Preferred LAN URL: <strong>{{ preferred_url }}</strong></p>
+        <form method="post" action="{{ url_for('launch_hosted_server') }}" class="server-launch-form">
+            <button type="submit" class="ghost-button">Launch Hosted Server Now</button>
+        </form>
+    </article>
+
+    <article class="welcome-card glass-card">
+        <h3>Usage Notes</h3>
+        <ol>
+            <li>Choose a port that is different from the one used by your current local app session.</li>
+            <li>Allow inbound TCP on that port in Windows Firewall.</li>
+            <li>Use the Start Menu LAN shortcut or the launch button here for the hosted process.</li>
+            <li>Share one of the preview URLs with teammates on the same network.</li>
+        </ol>
+    </article>
+</section>
+{% endblock %}

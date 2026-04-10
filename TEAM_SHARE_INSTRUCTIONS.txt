@@ -1,0 +1,359 @@
+EAGLE ENGINEERING TOOLKIT
+TEAM SETUP AND USAGE GUIDE
+
+This guide is written for someone who may be using a Windows PC for the first time.
+Please follow the steps in the exact order shown below.
+
+================================================
+PART 1 - WHAT YOU HAVE RECEIVED
+================================================
+
+You may receive one or more of these files:
+
+1. DataAnalysisViewer-Portable.zip
+   This is the portable version.
+   You do not need to install it.
+   You only need to extract it and run it.
+
+2. DataAnalysisViewer-Setup.exe
+   This is the installer version.
+   It installs the app like normal Windows software.
+
+3. DataAnalysisViewer-Setup.zip
+   This is a ZIP file that contains the installer.
+   If you receive this file, extract it first, then run the Setup.exe inside it.
+
+If you are not sure which one to use, use DataAnalysisViewer-Portable.zip first.
+
+================================================
+PART 2 - BEFORE YOU START
+================================================
+
+Before opening the app, make sure:
+
+1. Your PC is turned on and logged in.
+2. You are connected to the correct office network or VPN.
+3. You have the panel IP address or hostname if you need live panel access.
+4. You have the correct username and password for the panel if you need panel monitoring or diagnostics.
+5. If someone will access your hosted server from another PC, both PCs must be on the same network or VPN.
+
+================================================
+PART 3 - HOW TO USE THE PORTABLE ZIP VERSION
+================================================
+
+If you received DataAnalysisViewer-Portable.zip, follow these steps:
+
+1. Find the ZIP file in your Downloads folder, Desktop, or the folder where it was shared with you.
+
+2. Right-click the ZIP file.
+
+3. Click Extract All.
+
+4. Windows will ask where to extract the files.
+   If you do not know what to choose, keep the default folder.
+
+5. Click Extract.
+
+6. A new folder will open after extraction.
+
+7. Open the extracted folder.
+
+8. Inside that folder, find DataAnalysisViewer.exe.
+
+9. Double-click DataAnalysisViewer.exe to open the app.
+
+10. If Windows shows a security message such as More info or Run anyway:
+   click More info, then click Run anyway, only if you trust the file source from your team.
+
+11. Wait a few seconds.
+   The app should open in your browser automatically.
+
+Important:
+Do not run the app directly from inside the ZIP file.
+Always extract the ZIP first.
+
+================================================
+PART 4 - HOW TO USE THE INSTALLER VERSION
+================================================
+
+If you received DataAnalysisViewer-Setup.exe, follow these steps:
+
+1. Double-click DataAnalysisViewer-Setup.exe.
+
+2. If Windows asks for permission, click Yes.
+
+3. Follow the installer screens.
+
+4. If you see a checkbox for a desktop shortcut, choose it if you want an icon on your desktop.
+
+5. Click Install.
+
+6. Wait for installation to finish.
+
+7. Click Finish.
+
+8. Open the app from either:
+   - the Start Menu, or
+   - the desktop shortcut, if you selected it.
+
+================================================
+PART 5 - WHAT YOU WILL SEE FIRST
+================================================
+
+When the app starts, it opens in a web browser.
+
+You may see a health check screen first.
+If so:
+
+1. Wait for the check to finish.
+2. If everything is ready, continue into the app.
+3. If there is an error, take a screenshot and send it to the app owner or your team lead.
+
+Main modules in the app:
+
+1. Data Analysis
+   Use this for Excel files or Google Sheets.
+
+2. Live Panel Monitor
+   Use this to connect to a panel over SSH and watch memory, CPU, and process information.
+
+3. Diagnostics Streaming
+   Use this to run Linux commands or open PuTTY for an active panel session.
+
+4. API Explorer
+   Use this to send Eagle API calls or import Postman collections.
+
+================================================
+PART 6 - HOW TO START A SHARED SERVER FOR OTHER PCS
+================================================
+
+Only follow this part if you want to run the app on your PC and let other people open it from their PCs.
+
+There are 2 ways to do this.
+
+METHOD A - EASIEST METHOD
+
+1. Open the extracted app folder or installed app folder.
+
+2. Find Run-Server.bat.
+
+3. Double-click Run-Server.bat.
+
+4. A command window will open.
+   Leave this window open.
+   Do not close it while people are using the app.
+
+5. After a few seconds, the app should open in a browser.
+
+6. Inside the app, look for the Server Access panel near the top.
+
+7. In that panel, copy the shown access link.
+
+8. Send that link to your teammate.
+   Example format:
+   http://10.20.30.40:5000
+
+9. Your teammate should paste that link into a browser on their own PC.
+
+METHOD B - FROM INSIDE THE APP
+
+1. Open the app normally.
+
+2. In the Server Access panel, click Server Settings.
+
+3. Set the hosted server values:
+   - Host: 0.0.0.0
+   - Port: 5000, or another free port
+   - Threads: leave the default unless your team asked you to change it
+
+4. Click Save Settings.
+
+5. Go back to the top panel.
+
+6. Click Launch Hosted Server.
+
+7. Wait a few seconds.
+
+8. Open the access link shown in the panel, or copy it and send it to your teammate.
+
+Important:
+If Launch Hosted Server shows a port conflict message, change the hosted port in Server Settings and try again.
+
+================================================
+PART 7 - IMPORTANT WINDOWS FIREWALL STEP
+================================================
+
+If another PC cannot open your shared link, Windows Firewall may be blocking the connection.
+
+Follow these steps on the host PC:
+
+1. Press the Windows key on your keyboard.
+
+2. Type Windows Defender Firewall.
+
+3. Open Windows Defender Firewall with Advanced Security.
+
+4. On the left side, click Inbound Rules.
+
+5. On the right side, click New Rule.
+
+6. Select Port.
+
+7. Click Next.
+
+8. Select TCP.
+
+9. Select Specific local ports.
+
+10. Type the port used by the app.
+    Example: 5000
+
+11. Click Next.
+
+12. Select Allow the connection.
+
+13. Click Next.
+
+14. Keep all profiles checked unless your IT team told you otherwise.
+
+15. Click Next.
+
+16. Enter a name such as:
+    Eagle Engineering Toolkit 5000
+
+17. Click Finish.
+
+18. Try the access link again from the other PC.
+
+================================================
+PART 8 - HOW TO USE LIVE PANEL MONITOR
+================================================
+
+1. Open the app.
+
+2. Click Live Panel Monitor.
+
+3. Enter:
+   - panel IP address or hostname
+   - username
+   - password
+
+4. Click the start button.
+
+5. Wait for charts and status to appear.
+
+6. Keep the app open while monitoring is active.
+
+7. To save the results, use the export buttons or stop the session and save the export files.
+
+================================================
+PART 9 - HOW TO USE DIAGNOSTICS STREAMING
+================================================
+
+1. Start a panel session in Live Panel Monitor first.
+
+2. Open Diagnostics Streaming.
+
+3. Choose one of the available panel sessions.
+
+4. To open PuTTY:
+   click Open PuTTY Terminal.
+
+5. To run Linux commands:
+   type the command in the command box and click Run Command.
+
+6. Read the output shown on the page.
+
+================================================
+PART 10 - HOW TO USE API EXPLORER
+================================================
+
+1. Open API Explorer.
+
+2. Choose a starter preset, or leave it as Custom request.
+
+3. Enter the URL.
+
+4. Enter variables if needed.
+   Example:
+   panel-url=http://192.168.1.20
+
+5. Enter headers if needed.
+
+6. Choose the authentication type.
+
+7. Enter the body if your API call needs one.
+
+8. Click Send Request.
+
+9. Review the response shown on the right side.
+
+================================================
+PART 11 - WHERE FILES ARE SAVED
+================================================
+
+Panel Monitor exports are saved under:
+
+%LOCALAPPDATA%\DataAnalysisViewer\panel-monitor-exports
+
+Hosted server settings are saved under:
+
+%LOCALAPPDATA%\DataAnalysisViewer\server-settings.json
+
+================================================
+PART 12 - VERY IMPORTANT THINGS NOT TO DO
+================================================
+
+1. Do not run the EXE directly from inside the ZIP file.
+2. Do not delete files from the extracted app folder.
+3. Do not close the Run-Server.bat window if other people are using the shared app.
+4. Do not change the server port unless you know why you are changing it.
+5. Do not share panel passwords in email or chat unless your team process allows it.
+
+================================================
+PART 13 - IF SOMETHING DOES NOT WORK
+================================================
+
+If the app does not open:
+
+1. Close the app.
+2. Start it again.
+3. Make sure you extracted the ZIP first.
+4. If using the hosted version, make sure the command window is still open.
+
+If another PC cannot open the shared link:
+
+1. Confirm both PCs are on the same network or VPN.
+2. Confirm you sent the correct link.
+3. Confirm the port is allowed in Windows Firewall.
+4. Confirm the server window is still open.
+
+If panel monitoring does not connect:
+
+1. Check the panel IP address.
+2. Check the username and password.
+3. Make sure your PC can reach the panel on the network.
+
+If API Explorer gives an error:
+
+1. Check the URL.
+2. Check the headers.
+3. Check the authentication type.
+4. Check the request body.
+
+================================================
+PART 14 - WHO TO CONTACT
+================================================
+
+Owner: Ranjay Kumar Shandilya
+Company: Honeywell Inc.
+Department: HBT instrusion
+
+When reporting an issue, send:
+
+1. A screenshot of the error
+2. The step where the problem happened
+3. The file name you were using, if any
+4. Whether you were using the portable ZIP, the installer, or the shared server mode
+
+End of guide.

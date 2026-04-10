@@ -104,9 +104,98 @@
             </div>
         </a>
 
+        <a href="{{ url_for('malloc_track_analysis') }}" class="hub-card hub-card-active hub-card-data" data-tilt>
+            <div class="hub-card-glow"></div>
+            <div class="hub-card-inner">
+                <div class="hub-card-header">
+                    <div class="hub-card-icon-wrap hub-icon-data">
+                        <span class="hub-card-icon">🧠</span>
+                    </div>
+                    <span class="hub-card-status-dot hub-dot-active"></span>
+                </div>
+                <h3>Malloc Track Analysis</h3>
+                <p>Upload malloc_track bundles, visualize VmData and caller growth inside the app, inspect backtraces, and optionally resolve Eagle_Main addresses with an unstripped binary.</p>
+                <div class="hub-card-tags">
+                    <span class="hub-tag">Leak Runs</span>
+                    <span class="hub-tag">Backtraces</span>
+                    <span class="hub-tag">Symbols Optional</span>
+                </div>
+                <div class="hub-card-footer">
+                    <span class="hub-card-action">Open Module <span class="hub-card-arrow">→</span></span>
+                </div>
+            </div>
+        </a>
+
+        <a href="{{ url_for('database_compare') }}" class="hub-card hub-card-active hub-card-monitor" data-tilt>
+            <div class="hub-card-glow"></div>
+            <div class="hub-card-inner">
+                <div class="hub-card-header">
+                    <div class="hub-card-icon-wrap hub-icon-config">
+                        <span class="hub-card-icon">🗃️</span>
+                    </div>
+                    <span class="hub-card-status-dot hub-dot-active"></span>
+                </div>
+                <h3>Database Compare</h3>
+                <p>Compare two SQLite databases inside the Toolkit, inspect schema and row-level drift, and search the saved run without re-uploading the same files.</p>
+                <div class="hub-card-tags">
+                    <span class="hub-tag">SQLite</span>
+                    <span class="hub-tag">Schema Diff</span>
+                    <span class="hub-tag">Saved Search</span>
+                </div>
+                <div class="hub-card-footer">
+                    <span class="hub-card-action">Open Module <span class="hub-card-arrow">→</span></span>
+                </div>
+            </div>
+        </a>
+
+        {# ── Diagnostics Streaming ── #}
+        <a href="{{ url_for('diagnostics_streaming') }}" class="hub-card hub-card-active hub-card-data" data-tilt>
+            <div class="hub-card-glow"></div>
+            <div class="hub-card-inner">
+                <div class="hub-card-header">
+                    <div class="hub-card-icon-wrap hub-icon-diagnostics">
+                        <span class="hub-card-icon">🔬</span>
+                    </div>
+                    <span class="hub-card-status-dot hub-dot-active"></span>
+                </div>
+                <h3>Diagnostics Streaming</h3>
+                <p>Open a PuTTY terminal to an active panel session or run Linux commands directly over SSH for quick field diagnostics, log inspection, and process checks.</p>
+                <div class="hub-card-tags">
+                    <span class="hub-tag">PuTTY Launch</span>
+                    <span class="hub-tag">SSH Command Console</span>
+                    <span class="hub-tag">Live Session Reuse</span>
+                </div>
+                <div class="hub-card-footer">
+                    <span class="hub-card-action">Open Module <span class="hub-card-arrow">→</span></span>
+                </div>
+            </div>
+        </a>
+
+        {# ── API Explorer ── #}
+        <a href="{{ url_for('api_explorer') }}" class="hub-card hub-card-active hub-card-monitor" data-tilt>
+            <div class="hub-card-glow"></div>
+            <div class="hub-card-inner">
+                <div class="hub-card-header">
+                    <div class="hub-card-icon-wrap hub-icon-config">
+                        <span class="hub-card-icon">🛰️</span>
+                    </div>
+                    <span class="hub-card-status-dot hub-dot-active"></span>
+                </div>
+                <h3>API Explorer</h3>
+                <p>Send Eagle ISOM and device-management API calls directly from the toolkit. Load starter requests, import Postman collections, and prepare the same workspace for future cloud endpoints.</p>
+                <div class="hub-card-tags">
+                    <span class="hub-tag">Postman Import</span>
+                    <span class="hub-tag">HTTP Client</span>
+                    <span class="hub-tag">Cloud Ready</span>
+                </div>
+                <div class="hub-card-footer">
+                    <span class="hub-card-action">Open Module <span class="hub-card-arrow">→</span></span>
+                </div>
+            </div>
+        </a>
+
         {# ── Upcoming modules ── #}
         {% set upcoming = [
-            {"name": "Diagnostics Streaming", "icon": "🔬", "desc": "Stream and visualize live log output, assert dumps, and diagnostic payloads from embedded panels over serial or SSH.", "tags": ["Serial / SSH", "Log Parser", "Live View"], "class": "hub-icon-diagnostics"},
             {"name": "Regression Test Runner", "icon": "🧪", "desc": "Run automated firmware regression tests, collect results, and compare performance baselines across firmware builds.", "tags": ["Automation", "Baselines", "Reports"], "class": "hub-icon-regression"},
             {"name": "Log Analyzer", "icon": "📜", "desc": "Parse Eagle panel logs, correlate events, flag anomalies, and generate timeline visualizations for field debugging.", "tags": ["ISOM / CRM", "Event Timeline", "Anomaly Detection"], "class": "hub-icon-logs"},
             {"name": "Config Manager", "icon": "⚙️", "desc": "View, diff, and push panel configuration files. Compare configs across firmware versions and panel types.", "tags": ["Diff Engine", "Version Compare", "Push / Pull"], "class": "hub-icon-config"}

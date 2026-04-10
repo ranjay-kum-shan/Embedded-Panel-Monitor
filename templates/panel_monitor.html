@@ -15,6 +15,9 @@
         </div>
     </div>
     <div class="monitor-hero-actions">
+        {% if active_token %}
+        <a href="{{ url_for('diagnostics_streaming', token=active_token) }}" class="analytics-button">Open Diagnostics</a>
+        {% endif %}
         <a href="{{ url_for('index') }}" class="analytics-button">Back to Home</a>
     </div>
 </section>
@@ -104,6 +107,7 @@
                 <button type="submit" class="ghost-button">Apply Selected Processes</button>
             </form>
             <div class="panel-monitor-export-actions">
+                <a href="{{ url_for('export_panel_monitor_session', token=active_token, format='zip') }}" class="ghost-button panel-link-button">Export Full ZIP Package</a>
                 <a href="{{ url_for('export_panel_monitor_session', token=active_token, format='html') }}" class="ghost-button panel-link-button">Export HTML Report</a>
                 <a href="{{ url_for('export_panel_monitor_session', token=active_token, format='csv') }}" class="ghost-button panel-link-button">Export CSV</a>
                 <a href="{{ url_for('export_panel_monitor_session', token=active_token, format='json') }}" class="ghost-button panel-link-button">Export JSON</a>
@@ -118,11 +122,12 @@
             <div id="save-as-modal" class="save-as-overlay" style="display:none;">
                 <div class="save-as-dialog glass-card">
                     <h3>Save Session Data</h3>
-                    <p class="form-subtext">Choose which formats to download before stopping the panel. The browser will prompt you to choose a save location for each file.</p>
+                    <p class="form-subtext">Choose which formats to download before stopping the panel. The full ZIP package includes the telemetry payload, report files, and per-process maps data from the panel.</p>
                     <div class="save-as-checkboxes">
-                        <label><input type="checkbox" id="save-html" checked> HTML Report</label>
-                        <label><input type="checkbox" id="save-csv" checked> CSV Data</label>
-                        <label><input type="checkbox" id="save-json" checked> JSON Payload</label>
+                        <label><input type="checkbox" id="save-zip" checked> Full ZIP Package</label>
+                        <label><input type="checkbox" id="save-html"> HTML Report</label>
+                        <label><input type="checkbox" id="save-csv"> CSV Data</label>
+                        <label><input type="checkbox" id="save-json"> JSON Payload</label>
                     </div>
                     <div class="save-as-actions">
                         <button type="button" class="ghost-button" id="save-as-download-btn">Download &amp; Stop</button>
@@ -1210,6 +1215,7 @@
 
         document.getElementById('save-as-download-btn').addEventListener('click', function () {
             var formats = [];
+            if (document.getElementById('save-zip').checked) formats.push('zip');
             if (document.getElementById('save-html').checked) formats.push('html');
             if (document.getElementById('save-csv').checked) formats.push('csv');
             if (document.getElementById('save-json').checked) formats.push('json');

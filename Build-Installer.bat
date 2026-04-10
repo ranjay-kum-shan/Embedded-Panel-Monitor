@@ -96,9 +96,22 @@ if exist "dist-installer\DataAnalysisViewer-Setup.exe" (
     echo [OK] ZIP created: dist-installer\DataAnalysisViewer-Setup.zip
 )
 
+if exist "dist\DataAnalysisViewer\DataAnalysisViewer.exe" (
+    echo Packaging portable ZIP...
+    powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+        "Compress-Archive -Path 'dist\DataAnalysisViewer' -DestinationPath 'dist-installer\DataAnalysisViewer-Portable.zip' -Force"
+    if errorlevel 1 (
+        echo [ERROR] Portable ZIP packaging failed.
+        pause
+        exit /b 1
+    )
+    echo [OK] ZIP created: dist-installer\DataAnalysisViewer-Portable.zip
+)
+
 echo.
 echo ================================================
 echo  All done!
+echo  Portable  : dist-installer\DataAnalysisViewer-Portable.zip
 echo  Installer : dist-installer\DataAnalysisViewer-Setup.exe
 echo  ZIP       : dist-installer\DataAnalysisViewer-Setup.zip
 echo ================================================

@@ -1,0 +1,401 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="hero-panel glass-card panel-monitor-hero api-explorer-hero">
+    <div class="hero-content">
+        <div class="panel-hero-kicker">API Explorer</div>
+        <h2>Postman-Style Eagle API Workspace</h2>
+        <p>Send Eagle panel API calls directly from the toolkit, load starter ISOM requests, and import Postman collections to replay or edit them in one place.</p>
+        <div class="hero-badges">
+            <span class="hero-badge">GET / POST / PUT</span>
+            <span class="hero-badge">Postman Import</span>
+            <span class="hero-badge">Panel + Cloud Ready</span>
+        </div>
+    </div>
+    <div class="monitor-hero-actions">
+        <a href="{{ url_for('index') }}" class="analytics-button">Back to Home</a>
+    </div>
+</section>
+
+<section class="api-explorer-grid">
+    <article class="glass-card api-builder-card">
+        <div class="api-card-header">
+            <div>
+                <h3>Request Builder</h3>
+                <p class="chart-description">Choose a preset, import a Postman collection, or build a request from scratch.</p>
+            </div>
+            <span class="diagnostics-pill diagnostics-pill-ready">Live HTTP Client</span>
+        </div>
+
+        <div class="api-import-row">
+            <div class="google-field-group api-field-compact">
+                <label for="api-preset-select">Starter Presets</label>
+                <select id="api-preset-select">
+                    <option value="">Custom request</option>
+                </select>
+                <small class="field-hint">Built-in Eagle examples are included. Imported Postman requests are added to the same list.</small>
+            </div>
+            <div class="google-field-group api-field-compact">
+                <label for="api-collection-file">Import Postman Collection</label>
+                <input id="api-collection-file" type="file" accept=".json,application/json">
+                <small class="field-hint">Authorization headers are intentionally not imported so credentials stay explicit.</small>
+            </div>
+            <div class="api-import-actions">
+                <button type="button" class="ghost-button" id="import-api-collection">Import Collection</button>
+            </div>
+        </div>
+
+        <div class="api-request-row">
+            <div class="google-field-group api-method-group">
+                <label for="api-method">Method</label>
+                <select id="api-method">
+                    <option>GET</option>
+                    <option>POST</option>
+                    <option>PUT</option>
+                    <option>PATCH</option>
+                    <option>DELETE</option>
+                    <option>HEAD</option>
+                    <option>OPTIONS</option>
+                </select>
+            </div>
+            <div class="google-field-group api-url-group">
+                <label for="api-url">Request URL</label>
+                <input id="api-url" type="text" placeholder="{{ '{{panel-url}}' }}/ISOM/AC/Partitions/2/setState/fullSet">
+            </div>
+        </div>
+
+        <div class="api-auth-grid">
+            <div class="google-field-group">
+                <label for="api-auth-mode">Authentication</label>
+                <select id="api-auth-mode">
+                    <option value="none">None</option>
+                    <option value="basic">Basic</option>
+                    <option value="bearer">Bearer</option>
+                </select>
+            </div>
+            <div class="google-field-group api-auth-basic">
+                <label for="api-username">Username</label>
+                <input id="api-username" type="text" placeholder="Admin3">
+            </div>
+            <div class="google-field-group api-auth-basic">
+                <label for="api-password">Password</label>
+                <input id="api-password" type="password" placeholder="password">
+            </div>
+            <div class="google-field-group api-auth-bearer api-auth-span-2">
+                <label for="api-bearer-token">Bearer Token</label>
+                <input id="api-bearer-token" type="password" placeholder="Paste bearer token for cloud APIs">
+            </div>
+        </div>
+
+        <div class="api-request-row api-request-row-tight">
+            <div class="google-field-group">
+                <label for="api-timeout-sec">Timeout (seconds)</label>
+                <input id="api-timeout-sec" type="number" min="1" max="300" value="30">
+            </div>
+            <label class="api-checkbox-row">
+                <input id="api-verify-tls" type="checkbox" checked>
+                <span>Verify TLS certificates</span>
+            </label>
+        </div>
+
+        <div class="api-editor-grid">
+            <div class="google-field-group">
+                <label for="api-variables">Variables</label>
+                <textarea id="api-variables" class="panel-monitor-textarea api-textarea" placeholder="panel-url=http://192.168.1.20&#10;7810-url=http://10.10.10.15"></textarea>
+                <small class="field-hint">Use JSON or simple <strong>key=value</strong> lines. Placeholders like <strong>{{ '{{panel-url}}' }}</strong> are substituted before sending.</small>
+            </div>
+            <div class="google-field-group">
+                <label for="api-headers">Headers</label>
+                <textarea id="api-headers" class="panel-monitor-textarea api-textarea" placeholder="Accept: application/json&#10;Content-Type: application/json"></textarea>
+            </div>
+        </div>
+
+        <div class="google-field-group">
+            <label for="api-body">Request Body</label>
+            <textarea id="api-body" class="panel-monitor-textarea api-body-textarea" placeholder="{&#10;  &quot;id&quot;: &quot;5678&quot;&#10;}"></textarea>
+        </div>
+
+        <div class="api-builder-actions">
+            <button type="button" class="primary-button load-data-btn" id="send-api-request">Send Request</button>
+            <button type="button" class="ghost-button" id="clear-api-request">Clear</button>
+        </div>
+
+        <div class="api-status-line" id="api-import-status">Ready to send a request.</div>
+    </article>
+
+    <article class="glass-card api-response-card">
+        <div class="api-card-header">
+            <div>
+                <h3>Response</h3>
+                <p class="chart-description">Review status, headers, payload, and the fully resolved request URL after variable substitution.</p>
+            </div>
+        </div>
+
+        <div class="api-response-summary" id="api-response-summary">No request sent yet.</div>
+        <div class="api-response-sections">
+            <section>
+                <h4>Resolved Request</h4>
+                <pre class="api-response-output" id="api-request-preview">Method, URL, headers, and body will appear here.</pre>
+            </section>
+            <section>
+                <h4>Response Headers</h4>
+                <pre class="api-response-output api-response-output-compact" id="api-response-headers">Response headers will appear here.</pre>
+            </section>
+            <section>
+                <h4>Response Body</h4>
+                <pre class="api-response-output api-response-body" id="api-response-body">Response body will appear here.</pre>
+            </section>
+        </div>
+    </article>
+</section>
+
+<script>
+(function () {
+    var builtInPresets = {{ presets|tojson }};
+    var importedPresets = [];
+    var storageKey = 'eagle-api-explorer-state';
+
+    var elements = {
+        presetSelect: document.getElementById('api-preset-select'),
+        collectionFile: document.getElementById('api-collection-file'),
+        importButton: document.getElementById('import-api-collection'),
+        importStatus: document.getElementById('api-import-status'),
+        method: document.getElementById('api-method'),
+        url: document.getElementById('api-url'),
+        authMode: document.getElementById('api-auth-mode'),
+        username: document.getElementById('api-username'),
+        password: document.getElementById('api-password'),
+        bearerToken: document.getElementById('api-bearer-token'),
+        timeoutSec: document.getElementById('api-timeout-sec'),
+        verifyTls: document.getElementById('api-verify-tls'),
+        variables: document.getElementById('api-variables'),
+        headers: document.getElementById('api-headers'),
+        body: document.getElementById('api-body'),
+        sendButton: document.getElementById('send-api-request'),
+        clearButton: document.getElementById('clear-api-request'),
+        responseSummary: document.getElementById('api-response-summary'),
+        requestPreview: document.getElementById('api-request-preview'),
+        responseHeaders: document.getElementById('api-response-headers'),
+        responseBody: document.getElementById('api-response-body')
+    };
+
+    function allPresets() {
+        return builtInPresets.concat(importedPresets);
+    }
+
+    function saveState() {
+        localStorage.setItem(storageKey, JSON.stringify({
+            method: elements.method.value,
+            url: elements.url.value,
+            authMode: elements.authMode.value,
+            username: elements.username.value,
+            timeoutSec: elements.timeoutSec.value,
+            verifyTls: elements.verifyTls.checked,
+            variables: elements.variables.value,
+            headers: elements.headers.value,
+            body: elements.body.value,
+            importedPresets: importedPresets
+        }));
+    }
+
+    function renderPresets() {
+        elements.presetSelect.innerHTML = '<option value="">Custom request</option>';
+        allPresets().forEach(function (preset, index) {
+            var option = document.createElement('option');
+            option.value = String(index);
+            option.textContent = (preset.group ? preset.group + ' · ' : '') + preset.name;
+            elements.presetSelect.appendChild(option);
+        });
+    }
+
+    function updateAuthVisibility() {
+        var authMode = elements.authMode.value;
+        document.querySelectorAll('.api-auth-basic').forEach(function (node) {
+            node.style.display = authMode === 'basic' ? 'block' : 'none';
+        });
+        document.querySelectorAll('.api-auth-bearer').forEach(function (node) {
+            node.style.display = authMode === 'bearer' ? 'block' : 'none';
+        });
+    }
+
+    function loadState() {
+        var raw = localStorage.getItem(storageKey);
+        renderPresets();
+        if (!raw) {
+            elements.variables.value = 'panel-url=http://192.168.1.20';
+            updateAuthVisibility();
+            return;
+        }
+        try {
+            var payload = JSON.parse(raw);
+            if (Array.isArray(payload.importedPresets)) {
+                importedPresets = payload.importedPresets;
+                renderPresets();
+            }
+            elements.method.value = payload.method || 'GET';
+            elements.url.value = payload.url || '';
+            elements.authMode.value = payload.authMode || 'none';
+            elements.username.value = payload.username || '';
+            elements.timeoutSec.value = payload.timeoutSec || '30';
+            elements.verifyTls.checked = payload.verifyTls !== false;
+            elements.variables.value = payload.variables || 'panel-url=http://192.168.1.20';
+            elements.headers.value = payload.headers || '';
+            elements.body.value = payload.body || '';
+        } catch (error) {
+            elements.variables.value = 'panel-url=http://192.168.1.20';
+        }
+        updateAuthVisibility();
+    }
+
+    function applyPreset(index) {
+        var preset = allPresets()[index];
+        if (!preset) {
+            return;
+        }
+        elements.method.value = preset.method || 'GET';
+        elements.url.value = preset.url || '';
+        elements.headers.value = preset.headers || '';
+        elements.body.value = preset.body || '';
+        elements.authMode.value = preset.auth_mode || 'none';
+        elements.importStatus.textContent = preset.description || 'Preset loaded.';
+        updateAuthVisibility();
+        saveState();
+    }
+
+    function renderResponse(payload, isError) {
+        if (isError) {
+            elements.responseSummary.textContent = 'Request failed.';
+            elements.requestPreview.textContent = '';
+            elements.responseHeaders.textContent = '';
+            elements.responseBody.textContent = payload.error || 'Unknown error';
+            return;
+        }
+
+        elements.responseSummary.textContent = [
+            'Status: ' + payload.status_code + ' ' + (payload.reason || ''),
+            'Elapsed: ' + payload.elapsed_ms + ' ms',
+            'Bytes: ' + payload.response.size_bytes,
+            'URL: ' + payload.final_url
+        ].join(' | ');
+
+        var requestLines = [payload.request.method + ' ' + payload.request.url];
+        Object.keys(payload.request.headers || {}).forEach(function (key) {
+            requestLines.push(key + ': ' + payload.request.headers[key]);
+        });
+        if (payload.request.body) {
+            requestLines.push('');
+            requestLines.push(payload.request.body);
+        }
+        elements.requestPreview.textContent = requestLines.join('\n');
+        elements.responseHeaders.textContent = (payload.response.headers || []).map(function (header) {
+            return header.name + ': ' + header.value;
+        }).join('\n');
+        elements.responseBody.textContent = payload.response.body_json
+            ? JSON.stringify(payload.response.body_json, null, 2)
+            : (payload.response.body || '[no body]');
+    }
+
+    async function sendRequest() {
+        saveState();
+        elements.sendButton.disabled = true;
+        elements.sendButton.textContent = 'Sending…';
+        elements.responseSummary.textContent = 'Sending request...';
+
+        try {
+            var response = await fetch('{{ url_for("api_explorer_request") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    method: elements.method.value,
+                    url: elements.url.value,
+                    auth_mode: elements.authMode.value,
+                    username: elements.username.value,
+                    password: elements.password.value,
+                    bearer_token: elements.bearerToken.value,
+                    timeout_sec: Number(elements.timeoutSec.value || 30),
+                    verify_tls: elements.verifyTls.checked,
+                    variables: elements.variables.value,
+                    headers: elements.headers.value,
+                    body: elements.body.value
+                })
+            });
+            var result = await response.json();
+            renderResponse(result, !response.ok);
+        } catch (error) {
+            renderResponse({ error: String(error) }, true);
+        } finally {
+            elements.sendButton.disabled = false;
+            elements.sendButton.textContent = 'Send Request';
+        }
+    }
+
+    async function importCollection() {
+        var file = elements.collectionFile.files && elements.collectionFile.files[0];
+        if (!file) {
+            elements.importStatus.textContent = 'Choose a collection JSON file first.';
+            return;
+        }
+
+        elements.importButton.disabled = true;
+        elements.importButton.textContent = 'Importing…';
+        elements.importStatus.textContent = 'Importing Postman collection...';
+
+        try {
+            var formData = new FormData();
+            formData.append('collection_file', file);
+            var response = await fetch('{{ url_for("api_explorer_import_collection") }}', {
+                method: 'POST',
+                body: formData
+            });
+            var result = await response.json();
+            if (!response.ok) {
+                throw new Error(result.error || 'Import failed');
+            }
+            importedPresets = result.presets || [];
+            renderPresets();
+            saveState();
+            elements.importStatus.textContent = 'Imported ' + result.count + ' request(s) from ' + result.source + '.';
+        } catch (error) {
+            elements.importStatus.textContent = String(error);
+        } finally {
+            elements.importButton.disabled = false;
+            elements.importButton.textContent = 'Import Collection';
+        }
+    }
+
+    elements.presetSelect.addEventListener('change', function () {
+        if (elements.presetSelect.value !== '') {
+            applyPreset(Number(elements.presetSelect.value));
+        }
+    });
+    elements.authMode.addEventListener('change', function () {
+        updateAuthVisibility();
+        saveState();
+    });
+    [elements.method, elements.url, elements.username, elements.password, elements.bearerToken, elements.timeoutSec, elements.verifyTls, elements.variables, elements.headers, elements.body].forEach(function (element) {
+        element.addEventListener('change', saveState);
+        element.addEventListener('input', saveState);
+    });
+    elements.sendButton.addEventListener('click', sendRequest);
+    elements.importButton.addEventListener('click', importCollection);
+    elements.clearButton.addEventListener('click', function () {
+        elements.presetSelect.value = '';
+        elements.method.value = 'GET';
+        elements.url.value = '';
+        elements.authMode.value = 'none';
+        elements.username.value = '';
+        elements.password.value = '';
+        elements.bearerToken.value = '';
+        elements.timeoutSec.value = '30';
+        elements.verifyTls.checked = true;
+        elements.variables.value = 'panel-url=http://192.168.1.20';
+        elements.headers.value = '';
+        elements.body.value = '';
+        updateAuthVisibility();
+        saveState();
+    });
+
+    loadState();
+})();
+</script>
+{% endblock %}

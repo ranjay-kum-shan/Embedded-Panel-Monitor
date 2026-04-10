@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="hero-panel glass-card panel-monitor-hero diagnostics-hero">
+    <div class="hero-content">
+        <div class="panel-hero-kicker">Diagnostics Streaming</div>
+        <h2>Terminal and Command Console</h2>
+        <p>Reuse an active panel monitor session to open PuTTY quickly or run Linux commands directly against the panel without leaving the toolkit.</p>
+        <div class="hero-badges">
+            <span class="hero-badge">PuTTY Terminal</span>
+            <span class="hero-badge">SSH Commands</span>
+            <span class="hero-badge">Session Reuse</span>
+        </div>
+    </div>
+    <div class="monitor-hero-actions">
+        {% if active_token %}
+        <a href="{{ url_for('panel_monitor') }}" class="analytics-button">Back to Panel Monitor</a>
+        {% endif %}
+        <a href="{{ url_for('index') }}" class="analytics-button">Back to Home</a>
+    </div>
+</section>
+
+{% if message_text %}
+    <div class="monitor-message monitor-message-{{ message_level or 'info' }}">{{ message_text }}</div>
+{% endif %}
+
+{% if all_sessions and all_sessions|length > 0 %}
+<section class="panel-tabs-bar glass-card">
+    <div class="panel-tabs-inner">
+        {% for tok, info in all_sessions.items() %}
+        <a href="{{ url_for('diagnostics_streaming', token=tok) }}" class="panel-tab-btn {% if tok == active_token %}panel-tab-active{% endif %}">
+            <span class="panel-tab-dot {% if tok == active_token %}dot-active{% endif %}"></span>
+            {{ info.host }}
+        </a>
+        {% endfor %}
+    </div>
+    <span class="panel-tabs-hint">{{ all_sessions|length }} panel(s) available for diagnostics</span>
+</section>
+{% endif %}
+
+<section class="diagnostics-grid">
+    <article class="glass-card diagnostics-card">
+        <div class="diagnostics-card-header">
+            <div>
+                <h3>PuTTY Terminal</h3>
+                <p class="chart-description">Launch a local PuTTY SSH window for the selected active panel. This is useful for interactive shell work, log tailing, and manual triage.</p>
+            </div>
+            <span class="diagnostics-pill {% if putty_available %}diagnostics-pill-ready{% else %}diagnostics-pill-warn{% endif %}">
+                {% if putty_available %}PuTTY detected{% else %}PuTTY missing{% endif %}
+            </span>
+        </div>
+
+        {% if active_token %}
+        <form method="post" action="{{ url_for('diagnostics_launch_putty') }}" class="diagnostics-putty-form">
+            <input type="hidden" name="token" value="{{ active_token }}">
+            <button type="submit" class="primary-button load-data-btn">Open PuTTY Terminal</button>
+        </form>
+        <p class="field-hint diagnostics-hint">The app uses the active panel session details. On Windows, PuTTY can be launched with the current host, user, and password.</p>
+        {% else %}
+        <div class="panel-empty-chart diagnostics-empty">Start a panel monitor session first, then come back here to open PuTTY against that panel.</div>
+        {% endif %}
+    </article>
+
+    <article class="glass-card diagnostics-card diagnostics-card-wide">
+        <div class="diagnostics-card-header">
+            <div>
+                <h3>Linux Command Console</h3>
+                <p class="chart-description">Run one-off Linux commands against the selected panel over SSH. Use this for quick checks without opening a separate shell.</p>
+            </div>
+        </div>
+
+        {% if active_token %}
+        <div class="diagnostics-quick-commands">
+            <button type="button" class="ghost-button diagnostics-quick-command" data-command="uname -a">uname -a</button>
+            <button type="button" class="ghost-button diagnostics-quick-command" data-command="uptime">uptime</button>
+            <button type="button" class="ghost-button diagnostics-quick-command" data-command="free -k">free -k</button>
+            <button type="button" class="ghost-button diagnostics-quick-command" data-command="df -h">df -h</button>
+            <button type="button" class="ghost-button diagnostics-quick-command" data-command="ps aux | head -n 25">ps aux | head -n 25</button>
+            <button type="button" class="ghost-button diagnostics-quick-command" data-command="tail -n 100 /var/log/messages">tail -n 100 /var/log/messages</button>
+        </div>
+
+        <div class="google-field-group diagnostics-command-group">
+            <label for="diagnostics-command">Command</label>
+            <textarea id="diagnostics-command" class="panel-monitor-textarea diagnostics-command-textarea" placeholder="Example: cat /proc/meminfo"></textarea>
+            <small class="field-hint">Commands run through <strong>sh -lc</strong>, so pipes and shell expansion are supported.</small>
+        </div>
+
+        <div class="diagnostics-command-actions">
+            <button type="button" class="primary-button load-data-btn" id="run-diagnostics-command">Run Command</button>
+            <button type="button" class="ghost-button" id="clear-diagnostics-output">Clear Output</button>
+        </div>
+
+        <div class="diagnostics-result-meta" id="diagnostics-result-meta">No command run yet.</div>
+        <pre class="diagnostics-output" id="diagnostics-output">Select a panel session and run a command to see stdout and stderr here.</pre>
+        {% else %}
+        <div class="panel-empty-chart diagnostics-empty">Start a panel monitor session first, then use this page to run Linux commands directly.</div>
+        {% endif %}
+    </article>
+</section>
+
+{% if active_token %}
+<script>
+(function () {
+    var commandInput = document.getElementById('diagnostics-command');
+    var runButton = document.getElementById('run-diagnostics-command');
+    var clearButton = document.getElementById('clear-diagnostics-output');
+    var output = document.getElementById('diagnostics-output');
+    var meta = document.getElementById('diagnostics-result-meta');
+
+    function setBusy(isBusy) {
+        if (!runButton) return;
+        runButton.disabled = isBusy;
+        runButton.textContent = isBusy ? 'Running…' : 'Run Command';
+    }
+
+    function renderResult(result, isError) {
+        if (!output || !meta) return;
+        if (isError) {
+            meta.textContent = 'Command failed.';
+            output.textContent = result.error || 'Unknown error';
+            return;
+        }
+
+        meta.textContent = 'Exit status: ' + result.exit_status + ' | Duration: ' + result.duration_sec + 's | Ran at: ' + result.ran_at;
+        var text = '';
+        text += '$ ' + (result.command || '') + '\n\n';
+        if (result.stdout) {
+            text += '[stdout]\n' + result.stdout + '\n';
+        }
+        if (result.stderr) {
+            text += '\n[stderr]\n' + result.stderr;
+        }
+        if (!result.stdout && !result.stderr) {
+            text += '[no output]';
+        }
+        output.textContent = text;
+    }
+
+    async function runCommand(command) {
+        if (!command || !command.trim()) {
+            renderResult({ error: 'Enter a Linux command to run.' }, true);
+            return;
+        }
+
+        setBusy(true);
+        try {
+            var response = await fetch('{{ url_for("diagnostics_run_command") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: '{{ active_token }}', command: command })
+            });
+            var payload = await response.json();
+            renderResult(payload, !response.ok);
+        } catch (error) {
+            renderResult({ error: String(error) }, true);
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    if (runButton && commandInput) {
+        runButton.addEventListener('click', function () {
+            runCommand(commandInput.value || '');
+        });
+
+        commandInput.addEventListener('keydown', function (event) {
+            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                event.preventDefault();
+                runCommand(commandInput.value || '');
+            }
+        });
+    }
+
+    if (clearButton && output && meta) {
+        clearButton.addEventListener('click', function () {
+            meta.textContent = 'No command run yet.';
+            output.textContent = 'Select a panel session and run a command to see stdout and stderr here.';
+        });
+    }
+
+    document.querySelectorAll('.diagnostics-quick-command').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var command = button.getAttribute('data-command') || '';
+            if (commandInput) {
+                commandInput.value = command;
+                commandInput.focus();
+            }
+        });
+    });
+})();
+</script>
+{% endif %}
+{% endblock %}

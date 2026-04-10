@@ -4,7 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Eagle Engineering Toolkit — Honeywell</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.net.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
 </head>
 <body>
     <div class="container">
@@ -39,6 +45,53 @@
                 <button id="dark-toggle" class="dark-toggle" type="button" aria-label="Toggle dark/light">🌙</button>
             </div>
         </div>
+        {% if server_runtime_info %}
+        <div class="server-access-panel glass-card">
+            {% if server_message_text %}
+            <div class="monitor-message monitor-message-{{ server_message_level or 'info' }}">{{ server_message_text }}</div>
+            {% endif %}
+            <div class="server-access-header">
+                <div>
+                    <div class="server-access-kicker">Server Access</div>
+                    <h3>
+                        {% if server_runtime_info.lan_ready %}
+                            LAN access enabled
+                        {% else %}
+                            Local-only mode
+                        {% endif %}
+                    </h3>
+                    <p>
+                        Mode: <strong>{{ server_runtime_info.server_mode|upper }}</strong>
+                        · Bind: <strong>{{ server_runtime_info.host }}:{{ server_runtime_info.port }}</strong>
+                        · Threads: <strong>{{ server_runtime_info.threads }}</strong>
+                    </p>
+                </div>
+                <div class="server-access-actions">
+                    <a href="{{ url_for('server_settings') }}" class="ghost-button panel-link-button">Server Settings</a>
+                    {% if server_runtime_info.preferred_url %}
+                    <button type="button" class="ghost-button copy-access-link" data-copy-text="{{ server_runtime_info.preferred_url }}">Copy Access Link</button>
+                    {% endif %}
+                    {% if not server_runtime_info.lan_ready %}
+                    <form method="post" action="{{ url_for('launch_hosted_server') }}" class="server-launch-inline-form">
+                        <button type="submit" class="ghost-button">Launch Hosted Server</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="server-access-links">
+                {% for url in server_runtime_info.access_urls %}
+                <button type="button" class="server-link-chip copy-access-link" data-copy-text="{{ url }}">{{ url }}</button>
+                {% endfor %}
+            </div>
+            <p class="server-access-hint">
+                {% if server_runtime_info.lan_ready %}
+                    Open one of these URLs from another PC on the same network. Make sure Windows Firewall allows inbound TCP on port {{ server_runtime_info.port }}.
+                {% else %}
+                    Current app is local-only. The saved hosted configuration will listen on {% if server_runtime_info.configured_preferred_url %}<strong>{{ server_runtime_info.configured_preferred_url }}</strong>{% else %}the configured hosted URL{% endif %}. Use Run-Server.bat or the launch button to start that hosted instance.
+                {% endif %}
+            </p>
+        </div>
+        {% endif %}
         {% block content %}{% endblock %}
         <div id="aboutModal" class="modal" onclick="closeAbout(event)">
             <div class="modal-content" onclick="event.stopPropagation()">
@@ -61,9 +114,10 @@
                         <h3>What Teammates Need To Know</h3>
                         <ol>
                             <li>Install the app using the Windows setup file and launch it from the Start Menu or desktop shortcut.</li>
-                            <li>Use Excel or Google Sheets mode for offline analysis, or open Panel Monitor for live Linux panel telemetry.</li>
+                            <li>Use Excel or Google Sheets mode for offline analysis, open Panel Monitor for live Linux telemetry, use Malloc Track Analysis for uploaded leak runs, use Database Compare for SQLite drift checks, use Diagnostics Streaming for PuTTY and one-off Linux commands, or use API Explorer for Eagle ISOM calls and imported Postman requests.</li>
                             <li>Panel credentials are entered manually inside the app and are not embedded in the installer.</li>
-                            <li>Use the export buttons or the stop action in Panel Monitor to save CSV, JSON, and HTML reports locally.</li>
+                            <li>Use the Server Access panel for copyable local or LAN URLs, and open Server Settings if you want to change the hosted port or launch a Waitress-based LAN server from inside the app.</li>
+                            <li>Use the export buttons or the stop action in Panel Monitor to save HTML, CSV, JSON, or a full ZIP package with telemetry and process maps locally.</li>
                         </ol>
                     </div>
                     <div class="help-section">
@@ -73,12 +127,8 @@
                 </div>
             </div>
         </div>
-        <!-- Animated background elements -->
-        <div class="animated-bg">
-            <div class="blob blob-1"></div>
-            <div class="blob blob-2"></div>
-            <div class="blob blob-3"></div>
-        </div>
+        <!-- Animated 3D background -->
+        <div id="vanta-bg" style="position: fixed; z-index: -1; top: 0; left: 0; width: 100%; height: 100%;"></div>
     </div>
     <script>
         (function () {
@@ -89,6 +139,24 @@
             const darkToggle = document.getElementById('dark-toggle');
             const aboutToggle = document.getElementById('about-toggle');
             const aboutModal = document.getElementById('aboutModal');
+
+            const vantaThemeColors = {
+                'light-neon': { color: 0x5b7cfa, backgroundColor: 0xf4f6f8 },
+                'dark-neon': { color: 0x24d2ff, backgroundColor: 0x0f172a },
+                'light-blueprint': { color: 0x005bbb, backgroundColor: 0xe8f0fe },
+                'dark-blueprint': { color: 0x82b1ff, backgroundColor: 0x0a192f },
+                'light-ocean': { color: 0x009688, backgroundColor: 0xe0f2f1 },
+                'dark-ocean': { color: 0x4db6ac, backgroundColor: 0x00251a },
+                'light-forest': { color: 0x2e7d32, backgroundColor: 0xe8f5e9 },
+                'dark-forest': { color: 0x81c784, backgroundColor: 0x1b5e20 },
+                'light-sunset': { color: 0xd84315, backgroundColor: 0xfbe9e7 },
+                'dark-sunset': { color: 0xffab91, backgroundColor: 0x3e2723 },
+                'light-aurora': { color: 0x9c27b0, backgroundColor: 0xf3e5f5 },
+                'dark-aurora': { color: 0xce93d8, backgroundColor: 0x311b92 },
+                'dark-cyberpunk': { color: 0xff00ff, backgroundColor: 0x120458 }
+            };
+
+            let currentVantaEffect = null;
 
             function applyTheme(themeName) {
                 // Remove all theme classes
@@ -108,6 +176,33 @@
                 } else {
                     body.classList.remove('dark-mode');
                     darkToggle.textContent = '🌙';
+                }
+
+                // Apply Vanta theme colors if Vanta is loaded
+                if (typeof VANTA !== 'undefined' && VANTA.NET) {
+                    const colors = vantaThemeColors[themeName] || vantaThemeColors['light-neon'];
+                    if (!currentVantaEffect) {
+                        currentVantaEffect = VANTA.NET({
+                            el: "#vanta-bg",
+                            mouseControls: true,
+                            touchControls: true,
+                            gyroControls: false,
+                            minHeight: 200.00,
+                            minWidth: 200.00,
+                            scale: 1.00,
+                            scaleMobile: 1.00,
+                            color: colors.color,
+                            backgroundColor: colors.backgroundColor,
+                            points: 12.00,
+                            maxDistance: 22.00,
+                            spacing: 16.00
+                        });
+                    } else {
+                        currentVantaEffect.setOptions({
+                            color: colors.color,
+                            backgroundColor: colors.backgroundColor
+                        });
+                    }
                 }
             }
 
@@ -161,6 +256,53 @@
                     aboutModal.style.display = 'none';
                 }
             });
+
+            document.querySelectorAll('.copy-access-link').forEach(function (button) {
+                button.addEventListener('click', async function () {
+                    var text = button.getAttribute('data-copy-text') || '';
+                    if (!text) {
+                        return;
+                    }
+                    try {
+                        await navigator.clipboard.writeText(text);
+                        var original = button.textContent;
+                        button.textContent = 'Copied';
+                        setTimeout(function () {
+                            button.textContent = original;
+                        }, 1200);
+                    } catch (error) {
+                        window.prompt('Copy this link', text);
+                    }
+                });
+            });
+
+            // Initialize GSAP Entry Animations
+            if (typeof gsap !== 'undefined') {
+                gsap.from(".app-header", { duration: 0.8, y: -50, opacity: 0, ease: "power3.out" });
+                gsap.from(".glass-card, .server-access-panel", { 
+                    duration: 0.8, 
+                    y: 40, 
+                    opacity: 0, 
+                    stagger: 0.1, 
+                    ease: "power3.out", 
+                    delay: 0.2 
+                });
+                gsap.from(".utility-btn", { 
+                    duration: 0.5, 
+                    scale: 0.8, 
+                    opacity: 0, 
+                    stagger: 0.05, 
+                    ease: "back.out(1.7)", 
+                    delay: 0.4 
+                });
+                gsap.from(".floating-reset-btn", { 
+                    duration: 0.8, 
+                    scale: 0, 
+                    rotation: -180, 
+                    ease: "elastic.out(1, 0.5)", 
+                    delay: 0.8 
+                });
+            }
         })();
     </script>
 </body>

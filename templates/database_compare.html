@@ -1,0 +1,823 @@
+{% extends "base.html" %}
+
+{% block content %}
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+    .database-compare-hero {
+        margin-bottom: 20px;
+    }
+
+    .database-compare-upload-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 16px;
+        margin-bottom: 16px;
+    }
+
+    .database-compare-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+    }
+
+    .database-compare-export-actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .database-compare-status-grid {
+        margin-top: 18px;
+    }
+
+    .database-compare-chip-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 12px;
+    }
+
+    .database-compare-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 8px 12px;
+        border-radius: 999px;
+        background: rgba(91, 124, 250, 0.08);
+        border: 1px solid rgba(91, 124, 250, 0.16);
+        color: var(--text-main);
+        font-weight: 700;
+        font-size: 12px;
+    }
+
+    .database-compare-empty-state {
+        padding: 18px;
+        border-radius: 16px;
+        border: 1px dashed rgba(91, 124, 250, 0.24);
+        background: rgba(91, 124, 250, 0.04);
+        color: var(--text-secondary);
+        line-height: 1.6;
+    }
+
+    .database-compare-callout {
+        padding: 14px 16px;
+        border-radius: 14px;
+        border: 1px solid rgba(245, 158, 11, 0.24);
+        background: rgba(245, 158, 11, 0.08);
+        color: #9a6700;
+        margin-bottom: 16px;
+    }
+
+    body.dark-mode .database-compare-callout {
+        color: #ffd38f;
+    }
+
+    .database-compare-callout ul {
+        margin: 8px 0 0;
+        padding-left: 18px;
+    }
+
+    .database-compare-chart {
+        min-height: 300px;
+    }
+
+    .database-compare-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+    }
+
+    .database-compare-status-identical {
+        background: rgba(16, 185, 129, 0.14);
+        color: #047857;
+    }
+
+    .database-compare-status-schema-diff,
+    .database-compare-status-schema-and-data-diff {
+        background: rgba(245, 158, 11, 0.16);
+        color: #b45309;
+    }
+
+    .database-compare-status-data-diff,
+    .database-compare-status-row-count-diff {
+        background: rgba(59, 130, 246, 0.14);
+        color: #1d4ed8;
+    }
+
+    .database-compare-metric-note {
+        margin-top: 8px;
+        color: var(--text-secondary);
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .database-compare-detail-card,
+    .database-compare-search-card {
+        padding: 18px;
+        margin-top: 18px;
+    }
+
+    .database-compare-detail-header {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+    }
+
+    .database-compare-detail-header h3,
+    .database-compare-search-card h3 {
+        margin: 0 0 6px;
+        color: var(--text-main);
+    }
+
+    .database-compare-detail-header p,
+    .database-compare-search-card p {
+        margin: 0;
+        color: var(--text-secondary);
+        font-size: 13px;
+        line-height: 1.5;
+    }
+
+    .database-compare-detail-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 14px;
+        margin-bottom: 14px;
+    }
+
+    .database-compare-detail-metric {
+        border: 1px solid rgba(91, 124, 250, 0.14);
+        border-radius: 14px;
+        padding: 14px;
+        background: rgba(255, 255, 255, 0.52);
+    }
+
+    body.dark-mode .database-compare-detail-metric {
+        background: rgba(10, 18, 32, 0.42);
+    }
+
+    .database-compare-detail-label {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-secondary);
+        margin-bottom: 6px;
+        font-weight: 700;
+    }
+
+    .database-compare-detail-value {
+        color: var(--text-main);
+        font-weight: 700;
+        line-height: 1.45;
+        word-break: break-word;
+    }
+
+    .database-compare-schema-list,
+    .database-compare-warning-list {
+        margin: 10px 0 0;
+        padding-left: 18px;
+        color: var(--text-secondary);
+        line-height: 1.55;
+    }
+
+    .database-compare-sample-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 16px;
+        margin-top: 14px;
+    }
+
+    .database-compare-sample-card {
+        border: 1px solid rgba(91, 124, 250, 0.14);
+        border-radius: 16px;
+        padding: 14px;
+        background: rgba(255, 255, 255, 0.48);
+    }
+
+    body.dark-mode .database-compare-sample-card {
+        background: rgba(10, 18, 32, 0.38);
+    }
+
+    .database-compare-sample-card h4 {
+        margin: 0 0 6px;
+        color: var(--text-main);
+    }
+
+    .database-compare-sample-card p {
+        margin: 0 0 10px;
+        color: var(--text-secondary);
+        font-size: 13px;
+        line-height: 1.45;
+    }
+
+    .database-compare-details {
+        border: 1px solid rgba(91, 124, 250, 0.16);
+        border-radius: 14px;
+        padding: 12px 14px;
+        margin-top: 10px;
+        background: rgba(255, 255, 255, 0.44);
+    }
+
+    body.dark-mode .database-compare-details {
+        background: rgba(10, 18, 32, 0.44);
+    }
+
+    .database-compare-details summary {
+        cursor: pointer;
+        color: var(--text-main);
+        font-weight: 700;
+    }
+
+    .database-compare-code-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 14px;
+        margin-top: 12px;
+    }
+
+    .database-compare-code-grid h5 {
+        margin: 0 0 8px;
+        color: var(--text-main);
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .database-compare-pre {
+        margin: 0;
+        padding: 14px;
+        border-radius: 14px;
+        background: rgba(15, 23, 42, 0.92);
+        color: #dbe7ff;
+        font-family: Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow-x: auto;
+    }
+
+    .database-compare-search-form {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 14px;
+        align-items: end;
+        margin-bottom: 18px;
+    }
+
+    .database-compare-override-field {
+        grid-column: 1 / -1;
+    }
+
+    .database-compare-textarea {
+        min-height: 108px;
+        resize: vertical;
+        font-family: Consolas, monospace;
+    }
+
+    .database-compare-override-summary {
+        margin-top: 20px;
+    }
+
+    .database-compare-search-note {
+        margin-top: 8px;
+        color: var(--text-secondary);
+        font-size: 12px;
+    }
+
+    .database-compare-search-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 18px;
+    }
+
+    .database-compare-search-flag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        background: rgba(239, 68, 68, 0.12);
+        color: #b91c1c;
+        font-size: 12px;
+        font-weight: 800;
+        margin-top: 8px;
+    }
+
+    @media (max-width: 720px) {
+        .database-compare-search-form {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+{% set meta = run_payload.get('meta', {}) if run_payload else {} %}
+{% set summary = run_payload.get('summary', {}) if run_payload else {} %}
+{% set table_results = run_payload.get('table_results', []) if run_payload else [] %}
+{% set search = run_payload.get('search', {}) if run_payload else {} %}
+{% set key_overrides = meta.get('key_overrides', {}) if meta else {} %}
+{% set active_key_override_text = key_override_text or '' %}
+
+<section class="hero-panel glass-card database-compare-hero">
+    <div class="hero-content">
+        <div class="panel-hero-kicker">SQLite Diff Workspace</div>
+        <h2>Database Compare</h2>
+        <p>Upload two SQLite databases, compare table sets and schema drift, inspect row-level deltas, and search the saved run without leaving the Toolkit.</p>
+        <div class="hero-badges">
+            <span class="hero-badge">SQLite</span>
+            <span class="hero-badge">Schema + Row Diffs</span>
+            <span class="hero-badge">Saved Run Search</span>
+        </div>
+    </div>
+    <div class="monitor-hero-actions">
+        {% if active_token %}
+        <a href="{{ url_for('database_compare', token=active_token) }}" class="analytics-button">Refresh Run</a>
+        {% endif %}
+        <a href="{{ url_for('index') }}" class="analytics-button">Back to Home</a>
+    </div>
+</section>
+
+{% if message_text %}
+<div class="monitor-message monitor-message-{{ message_level or 'info' }}">{{ message_text }}</div>
+{% endif %}
+
+<section class="data-loader-form glass-card">
+    <div class="form-header">
+        <h3>Compare Two SQLite Files</h3>
+        <p class="form-subtext">This module reuses the attached desktop tool's compare and search intent, but runs natively inside the Toolkit with saved runs and browser exports.</p>
+    </div>
+    <form method="post" action="{{ url_for('analyze_database_compare') }}" enctype="multipart/form-data">
+        <div class="database-compare-upload-grid">
+            <div class="google-field-group">
+                <label for="database_a">Database A</label>
+                <input id="database_a" type="file" name="database_a" accept=".db,.sqlite,.sqlite3,.sqlite-wal,.sqlite-shm,.dat" required>
+                <small class="field-hint">Baseline, older build, or source database.</small>
+            </div>
+            <div class="google-field-group">
+                <label for="database_b">Database B</label>
+                <input id="database_b" type="file" name="database_b" accept=".db,.sqlite,.sqlite3,.sqlite-wal,.sqlite-shm,.dat" required>
+                <small class="field-hint">Candidate, newer build, or target database.</small>
+            </div>
+            <div class="google-field-group">
+                <label for="search_term">Initial Search Term</label>
+                <input id="search_term" type="text" name="search_term" value="{{ meta.search_term or '' }}" placeholder="Optional text to search both databases">
+                <small class="field-hint">Leave blank if you only want compare output first.</small>
+            </div>
+            <div class="google-field-group database-compare-override-field">
+                <label for="key_override_text">Per-Table Compare Keys</label>
+                <textarea id="key_override_text" name="key_override_text" class="database-compare-textarea" placeholder="users=id&#10;accounts=account_id,site_id">{{ active_key_override_text }}</textarea>
+                <small class="field-hint">Optional. Use one table per line: <strong>table=column</strong> or <strong>table=column_a,column_b</strong>. Lines starting with # are ignored.</small>
+            </div>
+        </div>
+        <div class="panel-monitor-actions">
+            <button type="submit" class="primary-button load-data-btn">Compare Databases</button>
+        </div>
+    </form>
+</section>
+
+{% if active_token and run_payload %}
+<div class="database-compare-toolbar">
+    <div>
+        <strong>{{ meta.database_a_name }}</strong>
+        <span style="color: var(--text-secondary);">vs</span>
+        <strong>{{ meta.database_b_name }}</strong>
+        <div class="database-compare-metric-note">Generated {{ meta.generated_at }}{% if meta.search_term %} with search term '{{ meta.search_term }}'{% endif %}.</div>
+    </div>
+    <div class="database-compare-export-actions">
+        <a href="{{ url_for('export_database_compare_run', token=active_token, format='zip') }}" class="ghost-button panel-link-button">Export ZIP</a>
+        <a href="{{ url_for('export_database_compare_run', token=active_token, format='html') }}" class="ghost-button panel-link-button">Export HTML</a>
+        <a href="{{ url_for('export_database_compare_run', token=active_token, format='csv') }}" class="ghost-button panel-link-button">Export CSV</a>
+        <a href="{{ url_for('export_database_compare_run', token=active_token, format='json') }}" class="ghost-button panel-link-button">Export JSON</a>
+    </div>
+</div>
+
+<section class="metrics-grid database-compare-status-grid">
+    <div class="metric-card">
+        <div class="metric-label">Common Tables</div>
+        <div class="metric-value metric-value-small">{{ summary.common_table_count or 0 }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Identical</div>
+        <div class="metric-value metric-value-small">{{ summary.identical_tables or 0 }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Schema Diffs</div>
+        <div class="metric-value metric-value-small">{{ summary.schema_diff_tables or 0 }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Data Diffs</div>
+        <div class="metric-value metric-value-small">{{ summary.data_diff_tables or 0 }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Only In A / B</div>
+        <div class="metric-value metric-value-small">{{ summary.only_in_a_count or 0 }} / {{ summary.only_in_b_count or 0 }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Search Matches</div>
+        <div class="metric-value metric-value-small">{{ summary.search_match_count or 0 }}</div>
+    </div>
+</section>
+
+<section class="panel-workspace-nav glass-card">
+    <div class="panel-workspace-tabs">
+        <button type="button" class="panel-workspace-tab is-active" data-dbcompare-tab="summary">Summary</button>
+        <button type="button" class="panel-workspace-tab" data-dbcompare-tab="details">Table Diffs</button>
+        <button type="button" class="panel-workspace-tab" data-dbcompare-tab="search">Search</button>
+    </div>
+    <div class="panel-workspace-tools">
+        <div class="panel-workspace-hint">Large databases are sampled in the diff details to keep the page readable and exports fast.</div>
+    </div>
+</section>
+
+<div class="panel-workspace-pane is-active" data-dbcompare-pane="summary">
+    <section class="panel-monitor-section">
+        <h2>Run Summary</h2>
+        {% if run_payload.warnings %}
+        <div class="database-compare-callout">
+            <strong>Compare Warnings</strong>
+            <ul>
+                {% for warning in run_payload.warnings %}
+                <li>{{ warning }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        <div class="panel-chart-grid">
+            <div class="chart-container">
+                <h3>Table Status Distribution</h3>
+                <p class="chart-description">Quick view of how many shared tables are identical versus changed, plus table-set drift across the two databases.</p>
+                <div id="database-compare-status-chart" class="database-compare-chart"></div>
+            </div>
+            <div class="chart-container">
+                <h3>Table Set Differences</h3>
+                <p class="chart-description">Tables present in only one database are listed separately from common tables so you can spot missing features or migration drift quickly.</p>
+                <div>
+                    <div class="database-compare-detail-label">Only In Database A</div>
+                    {% if run_payload.tables_only_in_a %}
+                    <div class="database-compare-chip-list">
+                        {% for table_name in run_payload.tables_only_in_a %}
+                        <span class="database-compare-chip">{{ table_name }}</span>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="database-compare-empty-state">No tables exist only in {{ meta.database_a_name }}.</div>
+                    {% endif %}
+                </div>
+                <div style="margin-top: 16px;">
+                    <div class="database-compare-detail-label">Only In Database B</div>
+                    {% if run_payload.tables_only_in_b %}
+                    <div class="database-compare-chip-list">
+                        {% for table_name in run_payload.tables_only_in_b %}
+                        <span class="database-compare-chip">{{ table_name }}</span>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="database-compare-empty-state">No tables exist only in {{ meta.database_b_name }}.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="database-compare-override-summary">
+            <div class="database-compare-detail-label">Configured Key Overrides</div>
+            {% if key_overrides %}
+            <div class="database-compare-chip-list">
+                {% for table_name, columns in key_overrides.items() %}
+                <span class="database-compare-chip">{{ table_name }} = {{ columns|join(', ') }}</span>
+                {% endfor %}
+            </div>
+            <div class="database-compare-metric-note">These manual keys replace automatic matching only when the specified columns exist in both databases and remain unique on both sides.</div>
+            {% else %}
+            <div class="database-compare-empty-state">No manual key overrides were supplied for this run.</div>
+            {% endif %}
+        </div>
+
+        <div class="panel-table-wrap table-wrap panel-table-wrap" style="margin-top: 20px;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Table</th>
+                        <th>Status</th>
+                        <th>Rows A</th>
+                        <th>Rows B</th>
+                        <th>Key Strategy</th>
+                        <th>Only In A</th>
+                        <th>Only In B</th>
+                        <th>Changed Rows</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for table in table_results %}
+                    <tr>
+                        <td>{{ table.name }}</td>
+                        <td>
+                            <span class="database-compare-status-pill database-compare-status-{{ table.status }}">{{ table.status|replace('-', ' ') }}</span>
+                        </td>
+                        <td>{{ table.row_count_a }}</td>
+                        <td>{{ table.row_count_b }}</td>
+                        <td>{{ table.comparison_key_label }}{% if table.key_override_applied %} · manual{% elif table.key_override_requested %} · requested{% endif %}</td>
+                        <td>{{ table.row_differences.only_in_a_count }}</td>
+                        <td>{{ table.row_differences.only_in_b_count }}</td>
+                        <td>{{ table.row_differences.changed_count }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<div class="panel-workspace-pane" data-dbcompare-pane="details">
+    <section class="panel-monitor-section">
+        <h2>Table Diffs</h2>
+        <p class="chart-description">Detailed cards are shown only for tables that are not fully identical. Sampled row output is capped to keep the browser responsive.</p>
+        {% set diff_state = namespace(has_diffs=false) %}
+        {% for table in table_results %}
+            {% if table.status != 'identical' %}
+                {% set diff_state.has_diffs = true %}
+                <article class="glass-card database-compare-detail-card">
+                    <div class="database-compare-detail-header">
+                        <div>
+                            <h3>{{ table.name }}</h3>
+                            <p>
+                                {{ table.comparison_key_label }}
+                                {% if table.key_override_applied %} · manual override applied{% elif table.key_override_requested %} · manual override requested but fallback used{% endif %}
+                                {% if table.data_compare_skipped %} · row-level compare skipped because no common columns were available{% endif %}
+                            </p>
+                        </div>
+                        <span class="database-compare-status-pill database-compare-status-{{ table.status }}">{{ table.status|replace('-', ' ') }}</span>
+                    </div>
+
+                    <div class="database-compare-detail-grid">
+                        <div class="database-compare-detail-metric">
+                            <div class="database-compare-detail-label">Rows In {{ meta.database_a_name }}</div>
+                            <div class="database-compare-detail-value">{{ table.row_count_a }}</div>
+                        </div>
+                        <div class="database-compare-detail-metric">
+                            <div class="database-compare-detail-label">Rows In {{ meta.database_b_name }}</div>
+                            <div class="database-compare-detail-value">{{ table.row_count_b }}</div>
+                        </div>
+                        <div class="database-compare-detail-metric">
+                            <div class="database-compare-detail-label">Schema Equal</div>
+                            <div class="database-compare-detail-value">{{ 'Yes' if table.schema_equal else 'No' }}</div>
+                        </div>
+                        <div class="database-compare-detail-metric">
+                            <div class="database-compare-detail-label">Changed Rows</div>
+                            <div class="database-compare-detail-value">{{ table.row_differences.changed_count }}</div>
+                        </div>
+                        <div class="database-compare-detail-metric">
+                            <div class="database-compare-detail-label">Key Override</div>
+                            <div class="database-compare-detail-value">
+                                {% if table.key_override_applied %}
+                                Applied: {{ table.key_override_columns|join(', ') }}
+                                {% elif table.key_override_requested %}
+                                Requested but fallback used
+                                {% else %}
+                                Automatic
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    {% if table.warnings %}
+                    <ul class="database-compare-warning-list">
+                        {% for warning in table.warnings %}
+                        <li>{{ warning }}</li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+
+                    {% if table.schema_differences %}
+                    <div style="margin-top: 14px;">
+                        <div class="database-compare-detail-label">Schema Differences</div>
+                        <ul class="database-compare-schema-list">
+                            {% for diff in table.schema_differences %}
+                                {% if diff.kind == 'columns_only_in_a' %}
+                                <li>Only in {{ meta.database_a_name }}: {{ diff.columns|join(', ') }}</li>
+                                {% elif diff.kind == 'columns_only_in_b' %}
+                                <li>Only in {{ meta.database_b_name }}: {{ diff.columns|join(', ') }}</li>
+                                {% elif diff.kind == 'column_order' %}
+                                <li>Column order differs between the two databases.</li>
+                                {% elif diff.kind == 'column_mismatch' %}
+                                <li>
+                                    Column '{{ diff.column }}' differs.
+                                    {{ meta.database_a_name }} type={{ diff.database_a.type or 'unknown' }}, notnull={{ diff.database_a.notnull }}, pk={{ diff.database_a.pk }};
+                                    {{ meta.database_b_name }} type={{ diff.database_b.type or 'unknown' }}, notnull={{ diff.database_b.notnull }}, pk={{ diff.database_b.pk }}.
+                                </li>
+                                {% endif %}
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+
+                    <div class="database-compare-sample-grid">
+                        <div class="database-compare-sample-card">
+                            <h4>Rows Only In {{ meta.database_a_name }}</h4>
+                            <p>{{ table.row_differences.only_in_a_count }} row(s) do not appear in {{ meta.database_b_name }}.</p>
+                            {% if table.row_differences.only_in_a_sample %}
+                                {% for item in table.row_differences.only_in_a_sample %}
+                                <details class="database-compare-details">
+                                    <summary>{{ item.key }}</summary>
+                                    <pre class="database-compare-pre">{{ item.row|tojson(indent=2) }}</pre>
+                                </details>
+                                {% endfor %}
+                            {% else %}
+                            <div class="database-compare-empty-state">No sampled rows to show.</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="database-compare-sample-card">
+                            <h4>Rows Only In {{ meta.database_b_name }}</h4>
+                            <p>{{ table.row_differences.only_in_b_count }} row(s) do not appear in {{ meta.database_a_name }}.</p>
+                            {% if table.row_differences.only_in_b_sample %}
+                                {% for item in table.row_differences.only_in_b_sample %}
+                                <details class="database-compare-details">
+                                    <summary>{{ item.key }}</summary>
+                                    <pre class="database-compare-pre">{{ item.row|tojson(indent=2) }}</pre>
+                                </details>
+                                {% endfor %}
+                            {% else %}
+                            <div class="database-compare-empty-state">No sampled rows to show.</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="database-compare-sample-card">
+                            <h4>Changed Rows</h4>
+                            <p>{{ table.row_differences.changed_count }} row(s) match on key but differ in comparable column values.</p>
+                            {% if table.row_differences.changed_sample %}
+                                {% for item in table.row_differences.changed_sample %}
+                                <details class="database-compare-details">
+                                    <summary>{{ item.key }}{% if item.changed_columns %} · {{ item.changed_columns|join(', ') }}{% endif %}</summary>
+                                    <div class="database-compare-code-grid">
+                                        <div>
+                                            <h5>{{ meta.database_a_name }}</h5>
+                                            <pre class="database-compare-pre">{{ item.row_a|tojson(indent=2) }}</pre>
+                                        </div>
+                                        <div>
+                                            <h5>{{ meta.database_b_name }}</h5>
+                                            <pre class="database-compare-pre">{{ item.row_b|tojson(indent=2) }}</pre>
+                                        </div>
+                                    </div>
+                                </details>
+                                {% endfor %}
+                            {% else %}
+                            <div class="database-compare-empty-state">No sampled changed rows to show.</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </article>
+            {% endif %}
+        {% endfor %}
+        {% if not diff_state.has_diffs %}
+        <div class="database-compare-empty-state">All shared tables are identical across the uploaded databases.</div>
+        {% endif %}
+    </section>
+</div>
+
+<div class="panel-workspace-pane" data-dbcompare-pane="search">
+    <section class="panel-monitor-section">
+        <h2>Search Saved Run</h2>
+        <p class="chart-description">Search runs against the two SQLite files already stored for this token. You do not need to upload them again.</p>
+        <form method="post" action="{{ url_for('search_database_compare') }}" class="database-compare-search-form">
+            <input type="hidden" name="token" value="{{ active_token }}">
+            <div class="google-field-group" style="margin-bottom: 0;">
+                <label for="saved_search_term">Search Both Databases</label>
+                <input id="saved_search_term" type="text" name="search_term" value="{{ meta.search_term or '' }}" placeholder="Search text, part number, account, firmware tag, or config key">
+                <div class="database-compare-search-note">The search scans all user tables and casts each column to text, similar to the original attached desktop utility.</div>
+            </div>
+            <div class="google-field-group database-compare-override-field" style="margin-bottom: 0;">
+                <label for="saved_key_override_text">Per-Table Compare Keys</label>
+                <textarea id="saved_key_override_text" name="key_override_text" class="database-compare-textarea" placeholder="users=id&#10;accounts=account_id,site_id">{{ active_key_override_text }}</textarea>
+                <div class="database-compare-search-note">Update this list to rerun the compare with a different manual key strategy before refreshing saved-run search results and exports.</div>
+            </div>
+            <button type="submit" class="primary-button load-data-btn">Run Search</button>
+        </form>
+
+        {% if search.enabled %}
+        <div class="database-compare-search-grid">
+            {% for bucket_key, title in [('database_a', meta.database_a_name), ('database_b', meta.database_b_name)] %}
+            {% set bucket = search.get(bucket_key, {}) %}
+            <article class="glass-card database-compare-search-card">
+                <h3>{{ title }}</h3>
+                <p>{{ bucket.match_count or 0 }} match(es) for '{{ search.term }}'.</p>
+                {% if bucket.truncated %}
+                <div class="database-compare-search-flag">Result set truncated to keep the page responsive.</div>
+                {% endif %}
+                {% if bucket.matches %}
+                <div class="panel-table-wrap table-wrap panel-table-wrap" style="margin-top: 14px;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Table</th>
+                                <th>Column</th>
+                                <th>Row ID</th>
+                                <th>Value</th>
+                                <th>Row Preview</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for match in bucket.matches %}
+                            <tr>
+                                <td>{{ match.table }}</td>
+                                <td>{{ match.column }}</td>
+                                <td>{{ match.rowid }}</td>
+                                <td>{{ match.value }}</td>
+                                <td><pre class="database-compare-pre" style="max-width: 340px;">{{ match.row_preview|tojson(indent=2) }}</pre></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="database-compare-empty-state" style="margin-top: 14px;">No matches found in {{ title }}.</div>
+                {% endif %}
+            </article>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="database-compare-empty-state">Run a search here to scan both saved SQLite files for a value, tag, account, or config string.</div>
+        {% endif %}
+    </section>
+</div>
+{% else %}
+<section class="panel-monitor-section">
+    <h2>What This Module Does</h2>
+    <div class="database-compare-empty-state">
+        Upload two SQLite files to compare table presence, schema differences, and row-level deltas. You can also force table-specific comparison keys when the automatic strategy is not stable enough. After the first compare, the run is saved locally so you can keep searching or exporting JSON, CSV, ZIP, or HTML reports without re-uploading the same databases.
+    </div>
+</section>
+{% endif %}
+
+<script>
+    (function () {
+        var tabs = document.querySelectorAll('[data-dbcompare-tab]');
+        var panes = document.querySelectorAll('[data-dbcompare-pane]');
+        if (!tabs.length) {
+            return;
+        }
+
+        tabs.forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                var selected = tab.getAttribute('data-dbcompare-tab');
+                tabs.forEach(function (item) {
+                    item.classList.toggle('is-active', item === tab);
+                });
+                panes.forEach(function (pane) {
+                    pane.classList.toggle('is-active', pane.getAttribute('data-dbcompare-pane') === selected);
+                });
+            });
+        });
+    })();
+
+    (function () {
+        var chartContainer = document.getElementById('database-compare-status-chart');
+        if (!chartContainer) {
+            return;
+        }
+
+        var chartData = [
+            { label: 'Identical', value: {{ summary.identical_tables or 0 }}, color: '#10b981' },
+            { label: 'Schema Diff', value: {{ summary.schema_diff_tables or 0 }}, color: '#f59e0b' },
+            { label: 'Data Diff', value: {{ summary.data_diff_tables or 0 }}, color: '#3b82f6' },
+            { label: 'Only In A', value: {{ summary.only_in_a_count or 0 }}, color: '#ef4444' },
+            { label: 'Only In B', value: {{ summary.only_in_b_count or 0 }}, color: '#8b5cf6' }
+        ];
+
+        Plotly.newPlot(
+            chartContainer,
+            [{
+                x: chartData.map(function (item) { return item.label; }),
+                y: chartData.map(function (item) { return item.value; }),
+                type: 'bar',
+                marker: {
+                    color: chartData.map(function (item) { return item.color; }),
+                    line: { width: 0 }
+                },
+                hovertemplate: '%{x}: %{y}<extra></extra>'
+            }],
+            {
+                margin: { t: 16, r: 12, b: 40, l: 40 },
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: 'rgba(0,0,0,0)',
+                yaxis: { title: 'Table Count', rangemode: 'tozero' },
+                xaxis: { automargin: true },
+                showlegend: false,
+                font: { color: getComputedStyle(document.body).getPropertyValue('--text-main') || '#1f2937' }
+            },
+            { responsive: true, displayModeBar: false }
+        );
+    })();
+</script>
+{% endblock %}
